@@ -1,14 +1,15 @@
 <template>
-  <div class="page-wrap paginated-page">
+  <div class="page-wrap">
     <div class="head">
-      <h2 class="page-title">AI 用量</h2>
-      <span class="text-muted">
-        口径是<strong>模型调用流水</strong>（<code>ai_call_log</code>）：一次模型请求一行，摘要、记忆抽取、内容审核、翻译都在内。
-        它与 <code>chat_message</code> 上「按轮」的 token <strong>不可相加</strong>（后者工具回环里只留最后一次用量）。
-      </span>
+      <div>
+        <h2 class="page-title">AI 用量</h2>
+        <p class="text-muted description">
+          一次<strong>模型请求</strong>一行（摘要、记忆抽取、内容审核、翻译都算），失败的也计入；口径细节与「不可相加」的原因见表格末尾。
+        </p>
+      </div>
     </div>
 
-    <div class="kt-card paginated-card">
+    <div class="kt-card">
       <div class="filter mb12">
         <el-date-picker
           v-model="range"
@@ -58,11 +59,9 @@
       <el-table
         :data="report?.rows || []"
         v-loading="loading"
-        height="100%"
-        class="paginated-table"
         empty-text="所选区间内没有调用记录"
       >
-        <el-table-column label="日期" width="120" prop="date" />
+        <el-table-column label="日期" width="110" prop="date" />
         <el-table-column label="场景" min-width="130" show-overflow-tooltip>
           <template #default="{ row }">
             <el-tag v-if="!row.sceneCode" size="small" type="info" effect="plain" disable-transitions>
@@ -71,7 +70,7 @@
             <span v-else>{{ row.sceneLabel }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="模型" min-width="170" show-overflow-tooltip>
+        <el-table-column label="模型" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">
             <el-tag v-if="row.modelCode === UNKNOWN_MODEL" size="small" type="info" effect="plain" disable-transitions>
               {{ row.modelCode }}
@@ -79,18 +78,18 @@
             <span v-else>{{ row.modelCode }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="调用" width="90" align="right">
+        <el-table-column label="调用" width="80" align="right">
           <template #default="{ row }">{{ fmtNum(row.calls) }}</template>
         </el-table-column>
-        <el-table-column label="失败" width="80" align="right">
+        <el-table-column label="失败" width="70" align="right">
           <template #default="{ row }">
             <span :class="{ 'is-warn': row.failedCalls > 0 }">{{ fmtNum(row.failedCalls) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="输入 token" width="120" align="right">
+        <el-table-column label="输入 token" width="110" align="right">
           <template #default="{ row }">{{ fmtNum(row.promptTokens) }}</template>
         </el-table-column>
-        <el-table-column label="未命中 token" width="130" align="right">
+        <el-table-column label="未命中 token" width="110" align="right">
           <!-- 未命中 = 按全价计的部分。DeepSeek 命中/未命中是 1:30，所以这一列才是钱 -->
           <template #default="{ row }">
             <span :class="{ 'is-warn': (row.cacheMissTokens || 0) > 0 }">
@@ -98,13 +97,13 @@
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="输出 token" width="120" align="right">
+        <el-table-column label="输出 token" width="110" align="right">
           <template #default="{ row }">{{ fmtNum(row.completionTokens) }}</template>
         </el-table-column>
-        <el-table-column label="命中率" width="100" align="right">
+        <el-table-column label="命中率" width="90" align="right">
           <template #default="{ row }">{{ fmtRate(row.cacheHitRate) }}</template>
         </el-table-column>
-        <el-table-column label="合计 token" width="120" align="right">
+        <el-table-column label="合计 token" width="110" align="right">
           <template #default="{ row }">{{ fmtNum(row.totalTokens) }}</template>
         </el-table-column>
       </el-table>
@@ -169,39 +168,68 @@ function fmtRate(value?: number | null) {
 </script>
 
 <style scoped>
+/* 与其它管理页同名结构（content/*、ai/ChatSessionView 都是 .head + .page-title + .description） */
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.page-title {
+  margin: 0;
+  font-size: 18px;
+  color: var(--kt-ink);
+}
+.description {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.filter-tip {
+  margin-left: 8px;
+  font-size: 12px;
+}
 .stat-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 .stat-card {
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  padding: 12px 14px;
+  border: 1px solid var(--kt-line);
+  border-radius: 10px;
+  background: var(--kt-surface);
+  padding: 14px 16px;
 }
 .stat-label {
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  color: var(--kt-muted);
 }
 .stat-value {
-  margin-top: 4px;
+  margin-top: 6px;
   font-size: 22px;
   font-weight: 600;
+  color: var(--kt-ink);
   font-variant-numeric: tabular-nums;
 }
 .stat-sub {
   margin-top: 4px;
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--kt-muted);
   font-variant-numeric: tabular-nums;
 }
 .stat-sub.is-warn,
 .is-warn {
-  color: var(--el-color-warning);
+  color: var(--kt-warn);
 }
 .note-line {
-  margin-top: 10px;
+  margin-top: 12px;
   font-size: 12px;
   line-height: 1.6;
+}
+/* 明细表与其它页一样给行一点纵向呼吸，避免满屏密排 */
+.paginated-table :deep(.el-table__cell) {
+  padding-top: 10px;
+  padding-bottom: 10px;
 }
 </style>

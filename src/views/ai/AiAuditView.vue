@@ -1,16 +1,16 @@
 <template>
-  <section class="page">
-    <header class="page-head">
+  <div class="page-wrap ai-audit-page">
+    <div class="head">
       <div>
-        <h2>AI 审计</h2>
-        <p class="page-desc">
+        <h2 class="page-title">AI 审计</h2>
+        <p class="text-muted description">
           模型在业务里到底做了什么：一次对话（会话）、它调了哪些工具、系统记住了什么、摘要写了什么、
           社区内容被判了什么、文章与昵称被翻译成什么、图片识别成了什么。全部只读，没有删除与导出。
         </p>
       </div>
-    </header>
+    </div>
 
-    <el-tabs v-model="tab" class="audit-tabs" @tab-change="onTabChange">
+    <el-tabs v-model="tab" class="kt-card audit-tabs" @tab-change="onTabChange">
       <el-tab-pane label="会话" name="sessions" lazy>
         <ChatSessionView />
       </el-tab-pane>
@@ -44,26 +44,26 @@
           </div>
 
           <el-table :data="tools.rows" v-loading="tools.loading" size="small" class="audit-table">
-            <el-table-column prop="id" label="ID" width="80" />
-            <el-table-column prop="createdAt" label="时间" width="170">
+            <el-table-column prop="id" label="ID" width="60" />
+            <el-table-column prop="createdAt" label="时间" width="150">
               <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
             </el-table-column>
-            <el-table-column prop="userId" label="用户" width="90" />
-            <el-table-column prop="sessionId" label="会话" width="90" />
-            <el-table-column prop="toolName" label="工具" min-width="200" />
-            <el-table-column prop="callIndex" label="序号" width="70" />
-            <el-table-column label="结果" width="90">
+            <el-table-column prop="userId" label="用户" width="80" />
+            <el-table-column prop="sessionId" label="会话" width="80" />
+            <el-table-column prop="toolName" label="工具" min-width="180" />
+            <el-table-column prop="callIndex" label="序号" width="60" />
+            <el-table-column label="结果" width="70">
               <template #default="{ row }">
                 <el-tag :type="row.ok ? 'success' : 'danger'" size="small">{{ row.ok ? '成功' : '失败' }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="durationMs" label="耗时(ms)" width="100">
+            <el-table-column prop="durationMs" label="耗时(ms)" width="80">
               <template #default="{ row }">{{ row.durationMs ?? '—' }}</template>
             </el-table-column>
-            <el-table-column prop="errorType" label="异常" width="180">
+            <el-table-column prop="errorType" label="异常" width="110">
               <template #default="{ row }">{{ row.errorType || '—' }}</template>
             </el-table-column>
-            <el-table-column prop="resultDigest" label="返回摘要" min-width="260">
+            <el-table-column prop="resultDigest" label="返回摘要" min-width="260" show-overflow-tooltip>
               <template #default="{ row }">{{ row.resultDigest || '（无摘要）' }}</template>
             </el-table-column>
           </el-table>
@@ -110,11 +110,11 @@
           />
 
           <el-table :data="memories.rows" v-loading="memories.loading" size="small" class="audit-table">
-            <el-table-column prop="id" label="ID" width="80" />
-            <el-table-column prop="userId" label="用户" width="90" />
-            <el-table-column prop="memoryKey" label="记忆键" width="150" />
-            <el-table-column prop="memoryText" label="内容" min-width="320" />
-            <el-table-column prop="confidence" label="置信度" width="90" />
+            <el-table-column prop="id" label="ID" width="60" />
+            <el-table-column prop="userId" label="用户" width="80" />
+            <el-table-column prop="memoryKey" label="记忆键" width="130" />
+            <el-table-column prop="memoryText" label="内容" min-width="280" />
+            <el-table-column prop="confidence" label="置信度" width="70" />
             <el-table-column label="来源" width="110">
               <template #default="{ row }">
                 <el-tag v-if="row.writeSource === 'EXPLICIT'" type="success" size="small">用户明说</el-tag>
@@ -122,15 +122,15 @@
                 <span v-else>—</span>
               </template>
             </el-table-column>
-            <el-table-column prop="sourceSessionId" label="来源会话" width="110">
+            <el-table-column prop="sourceSessionId" label="来源会话" width="100">
               <template #default="{ row }">{{ row.sourceSessionId ?? '—' }}</template>
             </el-table-column>
-            <el-table-column label="状态" width="90">
+            <el-table-column label="状态" width="80">
               <template #default="{ row }">
                 <el-tag :type="row.deleted ? 'info' : 'success'" size="small">{{ row.deleted ? '已删除' : '生效' }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="updatedAt" label="最后更新" width="170">
+            <el-table-column prop="updatedAt" label="最后更新" width="140">
               <template #default="{ row }">{{ fmtTime(row.updatedAt) }}</template>
             </el-table-column>
           </el-table>
@@ -234,34 +234,34 @@
           />
 
           <el-table :data="moderation.rows" v-loading="moderation.loading" size="small" class="audit-table">
-            <el-table-column prop="id" label="ID" width="80" />
-            <el-table-column prop="createdAt" label="时间" width="170">
+            <el-table-column prop="id" label="ID" width="60" />
+            <el-table-column prop="createdAt" label="时间" width="140">
               <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
             </el-table-column>
-            <el-table-column prop="targetType" label="对象" width="90">
+            <el-table-column prop="targetType" label="对象" width="70">
               <template #default="{ row }">{{ row.targetType === 'ARTICLE' ? '文章' : '评论' }}</template>
             </el-table-column>
-            <el-table-column prop="targetId" label="业务 ID" width="100" />
-            <el-table-column prop="categoryCode" label="类别" width="170" />
-            <el-table-column label="严重度" width="90">
+            <el-table-column prop="targetId" label="业务 ID" width="80" />
+            <el-table-column prop="categoryCode" label="类别" width="120" />
+            <el-table-column label="严重度" width="70">
               <template #default="{ row }">
                 <el-tag :type="severityType(row.severity)" size="small">{{ row.severity }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="confidence" label="置信度" width="90">
+            <el-table-column prop="confidence" label="置信度" width="70">
               <template #default="{ row }">{{ row.confidence ?? '—' }}</template>
             </el-table-column>
-            <el-table-column label="命中区间" width="130">
+            <el-table-column label="命中区间" width="110">
               <template #default="{ row }">
                 {{ row.startOffset === null ? '—' : `${row.startOffset}~${row.endOffset}` }}
               </template>
             </el-table-column>
-            <el-table-column prop="snippetLen" label="片段长度" width="100">
+            <el-table-column prop="snippetLen" label="片段长度" width="70">
               <template #default="{ row }">{{ row.snippetLen ?? '—' }}</template>
             </el-table-column>
-            <el-table-column prop="reason" label="模型说明" min-width="240" />
-            <el-table-column prop="modelCode" label="模型" width="160" />
-            <el-table-column prop="promptVer" label="提示词" width="140">
+            <el-table-column prop="reason" label="模型说明" min-width="180" show-overflow-tooltip />
+            <el-table-column prop="modelCode" label="模型" width="120" />
+            <el-table-column prop="promptVer" label="提示词" width="90">
               <template #default="{ row }">{{ row.promptVer || '—' }}</template>
             </el-table-column>
           </el-table>
@@ -321,7 +321,7 @@
               <template #default="{ row }">{{ row.promptVer || '—' }}</template>
             </el-table-column>
             <el-table-column prop="translatedChars" label="译文字数" width="100" />
-            <el-table-column prop="translatedPreview" label="译文预览" min-width="300">
+            <el-table-column prop="translatedPreview" label="译文预览" min-width="300" show-overflow-tooltip>
               <template #default="{ row }">{{ row.translatedPreview || '（暂无译文）' }}</template>
             </el-table-column>
             <el-table-column prop="sourceHash" label="原文指纹" width="150">
@@ -417,7 +417,7 @@
         </div>
       </el-tab-pane>
     </el-tabs>
-  </section>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -628,15 +628,48 @@ function taskType(status: number) {
 </script>
 
 <style scoped>
-.page-head h2 {
-  margin: 0 0 6px;
-  font-size: 20px;
+/* 与其它管理页同名结构（content/*、ai/ChatSessionView 都是 .head + .page-title + .description） */
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 16px;
 }
-.page-desc {
-  margin: 0 0 12px;
-  color: #606266;
+.page-title {
+  margin: 0;
+  font-size: 18px;
+  color: var(--kt-ink);
+}
+.description {
+  margin: 6px 0 0;
   font-size: 13px;
   line-height: 1.7;
+}
+.ai-audit-page {
+  min-width: 0;
+}
+/* 与其它管理页一致：标题下是一张白卡，页签与表格都长在卡里（kt-card 自带 16px 内边距） */
+.audit-tabs {
+  padding-top: 4px;
+}
+/* el-tabs 自带 15px 的下边距，统一到 16px 的节奏 */
+.audit-tabs :deep(.el-tabs__header) {
+  margin-bottom: 16px;
+}
+/* 会话页签里嵌的是完整页面（自带 .page-wrap 与 .kt-card）：
+   嵌进卡片时清掉它的留白与卡面，避免卡片套卡片、留白翻倍 */
+.audit-tabs :deep(.chat-audit) {
+  padding: 0;
+}
+.audit-tabs :deep(.chat-audit .kt-card) {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+/* 页签标签已经说明了「会话」，嵌进来的页面不必再占一行 H2；说明段保留（它解释了展开原文才写审计） */
+.audit-tabs :deep(.chat-audit .head .page-title) {
+  display: none;
 }
 .audit-block {
   display: flex;
