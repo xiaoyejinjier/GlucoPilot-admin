@@ -32,8 +32,14 @@
           <template #default="{ row }"><el-tag size="small" effect="plain">{{ row.type }}</el-tag></template>
         </el-table-column>
         <el-table-column prop="content" label="反馈内容" min-width="280" show-overflow-tooltip />
-        <el-table-column prop="deviceDescription" label="设备信息" min-width="200" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.deviceDescription || '—' }}</template>
+        <el-table-column label="设备信息" min-width="220">
+          <template #default="{ row }">
+            <div v-if="row.deviceName || row.deviceId || row.deviceDescription" class="device-details">
+              <span class="device-selection">关联设备：{{ feedbackDeviceName(row) }}</span>
+              <span v-if="row.deviceDescription" class="device-description">设备说明：{{ row.deviceDescription }}</span>
+            </div>
+            <span v-else>—</span>
+          </template>
         </el-table-column>
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
@@ -63,7 +69,11 @@
         <div class="kt-card mb12" style="background: #fafafa">
           <div class="text-muted" style="font-size: 13px">{{ dialog.row.userName }} · {{ dialog.row.type }} · {{ dialog.row.createdAt }}</div>
           <p style="margin: 8px 0 0">{{ dialog.row.content }}</p>
-          <p v-if="dialog.row.deviceDescription" class="device-description">设备信息：{{ dialog.row.deviceDescription }}<span v-if="dialog.row.deviceId"> · 设备 #{{ dialog.row.deviceId }}</span></p>
+          <div v-if="dialog.row.deviceName || dialog.row.deviceId || dialog.row.deviceDescription" class="device-details feedback-device-details">
+            <span class="device-selection">关联设备：{{ feedbackDeviceName(dialog.row) }}</span>
+            <span v-if="dialog.row.deviceDescription" class="device-description">设备说明：{{ dialog.row.deviceDescription }}</span>
+            <span v-if="dialog.row.deviceId" class="device-description">设备编号：{{ dialog.row.deviceId }}</span>
+          </div>
           <div v-if="dialog.row.reply" style="margin-top: 8px; font-size: 13px" class="reply-pre">上次回复：{{ dialog.row.reply }}</div>
         </div>
         <el-form label-width="90px">
@@ -165,6 +175,13 @@ function openHandle(row: Feedback) {
   dialog.visible = true
 }
 
+function feedbackDeviceName(row: Feedback): string {
+  const name = row.deviceName?.trim()
+  if (name) return name
+  if (row.deviceId) return `已绑定设备 #${row.deviceId}`
+  return row.deviceDescription?.trim() ? '未绑定或其他设备' : '—'
+}
+
 async function saveReply() {
   if (!dialog.row || saving.value) return
   if (!form.reply.trim()) {
@@ -193,4 +210,7 @@ async function saveReply() {
 .filter { display: flex; flex: none; flex-wrap: wrap; gap: 10px; align-items: center; }
 .reply-pre { color: var(--kt-muted); }
 .device-description { font-size: 13px; color: var(--kt-muted); overflow-wrap: anywhere; }
+.device-details { display: flex; flex-direction: column; gap: 4px; line-height: 1.6; }
+.device-selection { font-weight: 500; overflow-wrap: anywhere; }
+.feedback-device-details { margin-top: 12px; }
 </style>

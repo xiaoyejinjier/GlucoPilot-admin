@@ -354,6 +354,7 @@ export interface Feedback {
   userName: string
   type: string
   deviceId?: string
+  deviceName?: string
   deviceDescription?: string
   content: string
   contact: string
