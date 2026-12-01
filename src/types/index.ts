@@ -29,7 +29,8 @@ export interface AppUser {
   nickname: string
   avatarText: string
   phone: string
-  age: number
+  /** 服务端按出生日期派生；null = 未填写且无生日可派生（禁止用 0 兜底） */
+  age: number | null
   diabetesType: string
   /** 兼容旧逻辑的派生值；状态展示与操作一律用 accountStatus */
   status: 'enabled' | 'disabled'
@@ -50,6 +51,60 @@ export interface AppUser {
   cancelPurgeOverdue?: boolean
   /** 恢复后的账号状态：0 禁用 / 1 正常 */
   recoverToStatus?: 0 | 1 | null
+  /** 注销原因 1 不再使用 / 2 隐私 / 3 体验 / 4 其他；仅活跃凭据有值 */
+  cancelReasonCode?: number | null
+  /** 注销验证通道 1 短信 / 2 邮箱 / 3 微信；仅活跃凭据有值 */
+  cancelVerifyChannel?: number | null
+  /** 注销执行完成时间（ISO）；仅详情接口、已注销(3)账号有值 */
+  cancelExecutedAt?: string | null
+}
+
+/** 当前活跃注销凭据；无活跃凭据时为 null */
+export interface UserCancellationCurrent {
+  cancellationId: number
+  /** 0 待执行 / 1 执行中 / 2 已执行 / 3 已恢复 / 4 失败 */
+  status: number
+  /** 1 立即注销 / 2 七天可恢复 */
+  mode: number
+  reasonCode: number | null
+  verifyChannel: number | null
+  /** epoch ms */
+  requestedAt: number | null
+  isolateUntil: number | null
+  recoverable: boolean
+  purgeEligibleAt: number | null
+  purgeOverdue: boolean
+  preStatus: number | null
+}
+
+/** 历史注销凭据（含恢复/执行终态） */
+export interface UserCancellationHistory {
+  cancellationId: number
+  status: number
+  requestedAt: number | null
+  recoveredAt: number | null
+  executedAt: number | null
+  reasonCode: number | null
+}
+
+/** 注销审计事件：只追加，operatorType 为 USER / ADMIN / SYSTEM */
+export interface UserCancellationLog {
+  /** APPLY / USER_RECOVER / ADMIN_RECOVER / SYSTEM_PURGE / SYSTEM_ABORT */
+  actionType: string
+  fromStatus: number | null
+  toStatus: number | null
+  operatorType: string
+  operatorId: number | null
+  remark: string | null
+  /** epoch ms */
+  createdAt: number | null
+}
+
+/** 注销记录（GET /admin/v1/users/{id}/cancellation）：纯只读 */
+export interface UserCancellationTrace {
+  current: UserCancellationCurrent | null
+  history: UserCancellationHistory[]
+  logs: UserCancellationLog[]
 }
 
 export interface ArchiveNodeStat {
@@ -61,9 +116,28 @@ export interface ArchiveNodeStat {
 
 export interface HealthArchive {
   userId: number
-  owner: { nickname: string; phone: string; age: number; diabetesType: string; registeredAt: string }
-  /** height / weight 后端暂无可取列，返回 null（待补） */
+  owner: {
+    nickname: string
+    phone: string
+    age: number | null
+    /** 0 未填写 / 1 男 / 2 女 */
+    gender: number | null
+    /** 服务端派生的性别文案，优先展示 */
+    genderText: string
+    diabetesType: string
+    registeredAt: string
+  }
   profile: {
+    /** 出生日期 ISO（仅年月精度也补 -01）；展示按 birthPrecision 截断 */
+    birthDate: string
+    /** 0 仅年月 / 1 年月日 */
+    birthPrecision: number
+    /** 0 未知 / 1 A / 2 B / 3 AB / 4 O */
+    bloodType: number
+    /** 服务端派生的血型文案，优先展示 */
+    bloodTypeText: string
+    residence: string
+    occupation: string
     height: number | null
     weight: number | null
     medication: string

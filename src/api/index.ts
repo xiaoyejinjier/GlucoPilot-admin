@@ -10,13 +10,14 @@ ModerationHitAuditRow, LocalizationAuditRow,
   DeviceSyncSamples,
   Feedback, FeedbackStatus, FeedbackType, FoodCategory, FoodItem,
   HealthArchive, MediaBizType, News, NineSlotResult, OpsAuditLogListData, OpsAuditLogPageResult,
-  OpsAuditLogQuery, OpsAuditLogRawRow, OpsAuditLogRow, Role
+  OpsAuditLogQuery, OpsAuditLogRawRow, OpsAuditLogRow, Role, UserCancellationTrace
 } from '@/types'
+import type { UserDetail } from '@/api/users'
 import { api as mockApi } from '@/mock'
 import { adminConfig } from '@/config'
 import { cmsMediaApi } from '@/api/cms-media'
 import { del, get, patch, post, put, setAccessToken } from '@/utils/request'
-import { fmtTime } from '@/utils/format'
+import { fmtTime, toEpochMs } from '@/utils/format'
 
 function numId<T extends { id?: number | string }>(row: T): T & { id: number } {
   return { ...row, id: Number(row.id) }
@@ -71,11 +72,16 @@ interface AdminUserRow {
   complianceRate: number
   /* 注销字段：仅 accountStatus=4 且存在活跃凭据时后端返回，其余为 null */
   cancelApplyTime?: string | null
-  cancelDeadlineAt?: number | null
-  cancelPurgeEligibleAt?: number | null
+  /* 后端把 Long 序列化成字符串，此处必须允许 string，否则 mapUser 里无法统一归一 */
+  cancelDeadlineAt?: number | string | null
+  cancelPurgeEligibleAt?: number | string | null
   cancelRecoverable?: boolean
   cancelPurgeOverdue?: boolean
   recoverToStatus?: number | null
+  cancelReasonCode?: number | null
+  cancelVerifyChannel?: number | null
+  /** 仅详情接口、已注销(3)账号返回 */
+  cancelExecutedAt?: string | null
 }
 
 const feedbackTypes: Record<number, FeedbackType> = {
@@ -112,7 +118,7 @@ function mapUser(row: AdminUserRow): AppUser {
     nickname: row.nickname || `用户#${row.id}`,
     avatarText: row.avatarText || (row.nickname ? row.nickname.slice(0, 1) : '用'),
     phone: row.phone || row.phoneMasked || '未绑定',
-    age: Number(row.age) || 0,
+    age: row.age == null ? null : Number(row.age),
     diabetesType: row.diabetesTypeText || '未填写',
     // 注意：不能把 accountStatus !== 1 都折叠成 disabled，否则注销中(4)/已注销(3) 会被当成禁用并出现「解禁」
     status: Number(row.accountStatus) === 1 ? 'enabled' : 'disabled',
@@ -123,11 +129,43 @@ function mapUser(row: AdminUserRow): AppUser {
     mealCount: Number(row.mealCount) || 0,
     compliance: Number(row.complianceRate) || 0,
     cancelApplyTime: row.cancelApplyTime ?? null,
-    cancelDeadlineAt: row.cancelDeadlineAt ?? null,
-    cancelPurgeEligibleAt: row.cancelPurgeEligibleAt ?? null,
+    cancelDeadlineAt: toEpochMs(row.cancelDeadlineAt),
+    cancelPurgeEligibleAt: toEpochMs(row.cancelPurgeEligibleAt),
     cancelRecoverable: row.cancelRecoverable,
     cancelPurgeOverdue: row.cancelPurgeOverdue,
-    recoverToStatus: (row.recoverToStatus ?? null) as 0 | 1 | null
+    recoverToStatus: (row.recoverToStatus ?? null) as 0 | 1 | null,
+    cancelReasonCode: row.cancelReasonCode ?? null,
+    cancelVerifyChannel: row.cancelVerifyChannel ?? null,
+    cancelExecutedAt: row.cancelExecutedAt ?? null
+  }
+}
+
+/** 详情出参只做可空兜底与数字归一，展示口径仍由页面决定（未填写 vs 未绑定）。 */
+function toUserDetail(row: AdminUserRow): UserDetail {
+  return {
+    id: String(row.id),
+    username: row.username || '',
+    nickname: row.nickname || `用户#${row.id}`,
+    avatarText: row.avatarText || (row.nickname ? row.nickname.slice(0, 1) : '用'),
+    phone: row.phone || null,
+    phoneMasked: row.phoneMasked || null,
+    age: row.age == null ? null : Number(row.age),
+    diabetesTypeText: row.diabetesTypeText || '未填写',
+    accountStatus: Number(row.accountStatus) || 0,
+    registeredAt: row.registeredAt ?? null,
+    lastActiveAt: row.lastActiveAt ?? null,
+    recordCount: Number(row.recordCount) || 0,
+    mealCount: Number(row.mealCount) || 0,
+    complianceRate: Number(row.complianceRate) || 0,
+    cancelApplyTime: row.cancelApplyTime ?? null,
+    cancelDeadlineAt: toEpochMs(row.cancelDeadlineAt),
+    cancelPurgeEligibleAt: toEpochMs(row.cancelPurgeEligibleAt),
+    cancelRecoverable: row.cancelRecoverable ?? null,
+    cancelPurgeOverdue: row.cancelPurgeOverdue ?? null,
+    recoverToStatus: row.recoverToStatus ?? null,
+    cancelReasonCode: row.cancelReasonCode ?? null,
+    cancelVerifyChannel: row.cancelVerifyChannel ?? null,
+    cancelExecutedAt: row.cancelExecutedAt ?? null
   }
 }
 
@@ -323,9 +361,35 @@ const remote = {
     const page = await get<PageData<AdminUserRow>>('/admin/v1/users?pageNum=1&pageSize=100')
     return (page.records || []).map(mapUser)
   },
-  async pageUsers(params: { pageNum: number; pageSize: number; keyword?: string; accountStatus?: number }) {
+  async pageUsers(params: { pageNum: number; pageSize: number; keyword?: string; accountStatus?: number; cancelState?: 'recoverable' | 'expired' }) {
     const page = await get<PageData<AdminUserRow>>(`/admin/v1/users?${queryString(params)}`)
     return { ...page, records: (page.records || []).map(mapUser) }
+  },
+  async getUserDetail(id: number): Promise<UserDetail> {
+    return toUserDetail(await get<AdminUserRow>(`/admin/v1/users/${encodeURIComponent(id)}`))
+  },
+  /** 注销记录（只读）：current + history + logs，时间戳为 epoch ms。 */
+  async getUserCancellation(id: number): Promise<UserCancellationTrace> {
+    const raw = await get<UserCancellationTrace>(`/admin/v1/users/${encodeURIComponent(id)}/cancellation`)
+    const cur = raw?.current ?? null
+    return {
+      // Long → String 序列化同样作用于这四个时间戳，不归一会让详情页显示 NaN-NaN-NaN
+      current: cur
+        ? {
+            ...cur,
+            requestedAt: toEpochMs(cur.requestedAt),
+            isolateUntil: toEpochMs(cur.isolateUntil),
+            purgeEligibleAt: toEpochMs(cur.purgeEligibleAt)
+          }
+        : null,
+      history: (raw?.history ?? []).map((h) => ({
+        ...h,
+        requestedAt: toEpochMs(h.requestedAt),
+        recoveredAt: toEpochMs(h.recoveredAt),
+        executedAt: toEpochMs(h.executedAt)
+      })),
+      logs: (raw?.logs ?? []).map((l) => ({ ...l, createdAt: toEpochMs(l.createdAt) }))
+    }
   },
   async pageNineSlotRecords(params: { pageNum: number; pageSize: number; startDate: string; endDate: string; keyword?: string }) {
     return get<NineSlotResult>(`/admin/v1/health-records/nine-slot?${queryString(params)}`)
@@ -495,10 +559,18 @@ const remote = {
         nickname: string
         phoneMasked?: string | null
         age?: number | null
+        gender?: number | null
+        genderText?: string | null
         diabetesTypeText?: string | null
         registeredAt?: string | null
       }
       profile: {
+        birthDate?: string | null
+        birthPrecision?: number | null
+        bloodType?: number | null
+        bloodTypeText?: string | null
+        residence?: string | null
+        occupation?: string | null
         height?: number | null
         weight?: number | null
         medication?: string | null
@@ -520,11 +592,19 @@ const remote = {
       owner: {
         nickname: a.owner.nickname,
         phone: a.owner.phoneMasked || '',
-        age: a.owner.age ?? 0,
+        age: a.owner.age ?? null,
+        gender: a.owner.gender ?? null,
+        genderText: a.owner.genderText || '',
         diabetesType: a.owner.diabetesTypeText || '未填写',
         registeredAt: a.owner.registeredAt ? fmtTime(a.owner.registeredAt) : ''
       },
       profile: {
+        birthDate: a.profile.birthDate || '',
+        birthPrecision: a.profile.birthPrecision ?? 1,
+        bloodType: a.profile.bloodType ?? 0,
+        bloodTypeText: a.profile.bloodTypeText || '',
+        residence: a.profile.residence || '',
+        occupation: a.profile.occupation || '',
         height: a.profile.height ?? null,
         weight: a.profile.weight ?? null,
         medication: a.profile.medication || '未填写',

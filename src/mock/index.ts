@@ -1,7 +1,9 @@
 import type {
   AccountStatus, AdminAccount, AppUser, Banner, DashboardStats, ExportTask, Feedback, FoodCategory, FoodItem,
-  HealthArchive, MediaFile, News, NineSlotDayRow, NineSlotRecord, NineSlotResult, OperationLog, Role, SysConfig
+  HealthArchive, MediaFile, News, NineSlotDayRow, NineSlotRecord, NineSlotResult, OperationLog, Role, SysConfig,
+  UserCancellationTrace
 } from '@/types'
+import { bloodTypeLabel } from '@/utils/format'
 
 /* ============================================================
    纯前端 Mock 数据层
@@ -30,11 +32,91 @@ const daysAgo = (n: number) => {
   return `${dt.getFullYear()}-${d2(dt.getMonth() + 1)}-${d2(dt.getDate())} ${d2(dt.getHours())}:${d2(dt.getMinutes())}`
 }
 
+/** 相对真实时钟的天数偏移：注销倒计时按当前时间渲染，不能用固定基准日 */
+const daysFromNow = (n: number) => {
+  const dt = new Date(Date.now() + n * 86_400_000)
+  return `${dt.getFullYear()}-${d2(dt.getMonth() + 1)}-${d2(dt.getDate())} ${d2(dt.getHours())}:${d2(dt.getMinutes())}`
+}
+
+const DAY_MS = 86_400_000
+
 let seq = 100
+
+/**
+ * 注销流程测试账号（固定 id 段 901+）。覆盖四种形态：
+ * 可恢复(剩 6 天)、可恢复(剩 1 天)、已过反悔期、超期未清理，外加一个已完成注销的历史账号。
+ * 倒计时时间基于真实时钟计算，保证本地 Mock 打开即是当前窗口。
+ */
+function cancelFixtures(): Array<AppUser & MockHealthExtra> {
+  const DAY = 86_400_000
+  const base = Date.now()
+  return [
+    {
+      id: 901, username: 'cancel_1d', nickname: '注销测试·剩6天', avatarText: '注',
+      phone: '13800000901', age: 34, diabetesType: '2 型糖尿病',
+      status: 'disabled', accountStatus: 4, registeredAt: daysFromNow(-120), lastActiveAt: daysFromNow(-8),
+      recordCount: 42, mealCount: 26, compliance: 62,
+      cancelApplyTime: daysFromNow(-1), cancelDeadlineAt: base + 6 * DAY, cancelPurgeEligibleAt: base + 7 * DAY,
+      cancelRecoverable: true, cancelPurgeOverdue: false, recoverToStatus: 1,
+      cancelReasonCode: 2, cancelVerifyChannel: 1, cancelExecutedAt: null
+    },
+    {
+      id: 902, username: 'cancel_6d', nickname: '注销测试·剩1天', avatarText: '销',
+      phone: '13800000902', age: 51, diabetesType: '1 型糖尿病',
+      status: 'disabled', accountStatus: 4, registeredAt: daysFromNow(-300), lastActiveAt: daysFromNow(-7),
+      recordCount: 186, mealCount: 97, compliance: 78,
+      cancelApplyTime: daysFromNow(-6), cancelDeadlineAt: base + DAY, cancelPurgeEligibleAt: base + 2 * DAY,
+      cancelRecoverable: true, cancelPurgeOverdue: false, recoverToStatus: 0,
+      cancelReasonCode: 3, cancelVerifyChannel: 3, cancelExecutedAt: null
+    },
+    {
+      id: 903, username: 'cancel_expired', nickname: '注销测试·已过反悔期', avatarText: '悔',
+      phone: '13800000903', age: 29, diabetesType: '妊娠期高血糖',
+      status: 'disabled', accountStatus: 4, registeredAt: daysFromNow(-90), lastActiveAt: daysFromNow(-9),
+      recordCount: 18, mealCount: 12, compliance: 45,
+      cancelApplyTime: daysFromNow(-9), cancelDeadlineAt: base - 2 * DAY, cancelPurgeEligibleAt: base - DAY,
+      cancelRecoverable: false, cancelPurgeOverdue: false, recoverToStatus: 1,
+      cancelReasonCode: 1, cancelVerifyChannel: 2, cancelExecutedAt: null
+    },
+    {
+      id: 904, username: 'cancel_overdue', nickname: '注销测试·超期未清理', avatarText: '超',
+      phone: '13800000904', age: 63, diabetesType: '2 型糖尿病',
+      status: 'disabled', accountStatus: 4, registeredAt: daysFromNow(-400), lastActiveAt: daysFromNow(-20),
+      recordCount: 320, mealCount: 140, compliance: 55,
+      cancelApplyTime: daysFromNow(-15), cancelDeadlineAt: base - 8 * DAY, cancelPurgeEligibleAt: base - 8 * DAY,
+      cancelRecoverable: false, cancelPurgeOverdue: true, recoverToStatus: 1,
+      cancelReasonCode: 4, cancelVerifyChannel: 1, cancelExecutedAt: null
+    },
+    {
+      id: 905, username: 'cancel_done', nickname: '注销测试·已注销', avatarText: '已',
+      phone: '13800000905', age: 40, diabetesType: '糖耐量异常',
+      status: 'disabled', accountStatus: 3, registeredAt: daysFromNow(-260), lastActiveAt: daysFromNow(-30),
+      recordCount: 8, mealCount: 3, compliance: 30,
+      cancelApplyTime: null, cancelDeadlineAt: null, cancelPurgeEligibleAt: null,
+      cancelRecoverable: undefined, cancelPurgeOverdue: undefined, recoverToStatus: null,
+      cancelReasonCode: null, cancelVerifyChannel: null, cancelExecutedAt: daysFromNow(-30)
+    }
+  ]
+}
+
+/** 老 Mock 缓存里没有这批账号时补进去（已存在则不重复添加） */
+function withCancelFixtures(list: Array<AppUser & MockHealthExtra>): Array<AppUser & MockHealthExtra> {
+  const ids = new Set(list.map((u) => u.id))
+  return [...list, ...cancelFixtures().filter((u) => !ids.has(u.id))]
+}
+
+/** Mock 专用档案字段：真实用户列表接口不下发生日/血型，这里仅为档案页提供模拟值 */
+interface MockHealthExtra {
+  birthDate?: string
+  birthPrecision?: number
+  bloodType?: number
+  residence?: string
+  occupation?: string
+}
 
 interface DBShape {
   accounts: AdminAccount[]
-  users: AppUser[]
+  users: Array<AppUser & MockHealthExtra>
   news: News[]
   banners: Banner[]
   media: MediaFile[]
@@ -49,11 +131,13 @@ interface DBShape {
 const CHANNELS: string[] = ['企业动态', '行业快讯', '设备新知', '控糖科普']
 
 function seed(): DBShape {
-  const users: AppUser[] = Array.from({ length: 38 }, (_, i) => {
+  const users: Array<AppUser & MockHealthExtra> = Array.from({ length: 38 }, (_, i) => {
     const id = i + 1
     const names = ['吴先生', '李阿姨', '陈师傅', '王老师', '张叔', '刘姐', '赵同学', '孙女士', '周大爷', '郑大哥']
     const n = i % names.length
     const accountStatus: AccountStatus = i % 23 === 0 ? 0 : 1
+    // 每 5 个用户留空档案新字段，用于验证「未填写」分支
+    const hasHealthExtra = i % 5 !== 0
     return {
       id,
       username: `user_${1000 + i}`,
@@ -61,6 +145,11 @@ function seed(): DBShape {
       avatarText: (names[n] || '友').slice(0, 1),
       phone: `138${d2(i)}${String(1000 + i * 7).slice(0, 6)}`,
       age: 38 + ((i * 7) % 34),
+      birthDate: hasHealthExtra ? `19${60 + (i % 35)}-${d2((i % 12) + 1)}-${d2((i % 27) + 1)}` : undefined,
+      birthPrecision: hasHealthExtra ? (i % 7 === 0 ? 0 : 1) : undefined,
+      bloodType: hasHealthExtra ? i % 5 : undefined,
+      residence: hasHealthExtra ? ['杭州', '南京', '成都', '广州'][i % 4] : '',
+      occupation: hasHealthExtra ? ['教师', '退休', '工程师', '职员'][i % 4] : '',
       diabetesType: ['1 型糖尿病', '2 型糖尿病', '妊娠期高血糖', '糖耐量异常'][i % 4],
       status: accountStatus === 1 ? 'enabled' : 'disabled',
       accountStatus,
@@ -71,6 +160,7 @@ function seed(): DBShape {
       compliance: 40 + ((i * 17) % 56)
     }
   })
+  users.push(...cancelFixtures())
 
   const news: News[] = [
     {
@@ -183,12 +273,14 @@ function load(): DBShape {
       const saved = JSON.parse(raw) as DBShape
       const merged = { ...seed(), ...saved }
       // 兼容新增 username 之前已经保存在浏览器里的旧 Mock 数据。
-      merged.users = (merged.users || []).map((user) => ({
-        ...user,
-        username: user.username || `user_${user.id}`,
-        // 兼容新增 accountStatus 之前保存在浏览器里的旧 Mock 数据
-        accountStatus: user.accountStatus ?? (user.status === 'enabled' ? 1 : 0)
-      }))
+      merged.users = withCancelFixtures(
+        (merged.users || []).map((user) => ({
+          ...user,
+          username: user.username || `user_${user.id}`,
+          // 兼容新增 accountStatus 之前保存在浏览器里的旧 Mock 数据
+          accountStatus: user.accountStatus ?? (user.status === 'enabled' ? 1 : 0)
+        }))
+      )
       return merged
     }
   } catch {
@@ -412,13 +504,93 @@ export const api = {
 
   /* ------- 用户与服务 ------- */
   async listUsers() { await delay(); return [...db.users] },
-  async pageUsers(query: { pageNum: number; pageSize: number; keyword?: string; accountStatus?: number }) {
+  async pageUsers(query: { pageNum: number; pageSize: number; keyword?: string; accountStatus?: number; cancelState?: 'recoverable' | 'expired' }) {
     await delay()
     const rows = [...db.users]
       .filter((user) => !query.keyword || user.username.includes(query.keyword) || user.nickname.includes(query.keyword) || user.phone.includes(query.keyword))
+      // 与真实接口同口径：accountStatus 缺省时默认排除已注销(3)墓碑账号
+      .filter((user) => query.accountStatus !== undefined || user.accountStatus !== 3)
       .filter((user) => query.accountStatus === undefined || user.accountStatus === query.accountStatus)
+      .filter((user) => {
+        if (!query.cancelState) return true
+        if (user.accountStatus !== 4) return false
+        const recoverable = user.cancelRecoverable === true
+        return query.cancelState === 'recoverable' ? recoverable : !recoverable
+      })
       .sort((a, b) => b.id - a.id)
     return pageOf(rows, query.pageNum, query.pageSize)
+  },
+  /** 详情：与真实 GET /admin/v1/users/{id} 同形（列表行 + 已注销账号的执行时间）。 */
+  async getUserDetail(id: number) {
+    await delay()
+    const user = db.users.find((x) => x.id === id)
+    if (!user) throw new Error('用户不存在')
+    return {
+      id: String(user.id),
+      username: user.username,
+      nickname: user.nickname,
+      avatarText: user.avatarText,
+      phone: user.phone,
+      phoneMasked: user.phone ? user.phone.replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2') : null,
+      age: user.age,
+      diabetesTypeText: user.diabetesType,
+      accountStatus: user.accountStatus,
+      registeredAt: user.registeredAt,
+      lastActiveAt: user.lastActiveAt,
+      recordCount: user.recordCount,
+      mealCount: user.mealCount,
+      complianceRate: user.compliance,
+      cancelApplyTime: user.cancelApplyTime ?? null,
+      cancelDeadlineAt: user.cancelDeadlineAt ?? null,
+      cancelPurgeEligibleAt: user.cancelPurgeEligibleAt ?? null,
+      cancelRecoverable: user.cancelRecoverable ?? null,
+      cancelPurgeOverdue: user.cancelPurgeOverdue ?? null,
+      recoverToStatus: user.recoverToStatus ?? null,
+      cancelReasonCode: user.cancelReasonCode ?? null,
+      cancelVerifyChannel: user.cancelVerifyChannel ?? null,
+      cancelExecutedAt: user.cancelExecutedAt ?? null
+    }
+  },
+  /** 注销记录：覆盖可恢复 / 已过期 / 已注销（含带备注的管理恢复记录）。 */
+  async getUserCancellation(id: number): Promise<UserCancellationTrace> {
+    await delay()
+    const user = db.users.find((x) => x.id === id)
+    if (!user) throw new Error('用户不存在')
+    const requestedAt = user.cancelApplyTime ? new Date(user.cancelApplyTime.replace(' ', 'T')).getTime() : null
+    const current = user.accountStatus === 4 && user.cancelDeadlineAt != null
+      ? {
+          cancellationId: user.id * 10 + 1,
+          status: 0,
+          mode: 2,
+          reasonCode: user.cancelReasonCode ?? null,
+          verifyChannel: user.cancelVerifyChannel ?? null,
+          requestedAt,
+          isolateUntil: user.cancelDeadlineAt ?? null,
+          recoverable: user.cancelRecoverable === true,
+          purgeEligibleAt: user.cancelPurgeEligibleAt ?? null,
+          purgeOverdue: user.cancelPurgeOverdue === true,
+          preStatus: user.recoverToStatus ?? 1
+        }
+      : null
+    if (user.accountStatus === 3) {
+      const executedAt = user.cancelExecutedAt ? new Date(user.cancelExecutedAt.replace(' ', 'T')).getTime() : null
+      const appliedAt = executedAt == null ? null : executedAt - 7 * DAY_MS
+      return {
+        current: null,
+        history: [{ cancellationId: user.id * 10 + 1, status: 2, requestedAt: appliedAt, recoveredAt: null, executedAt, reasonCode: 3 }],
+        logs: [
+          { actionType: 'APPLY', fromStatus: 1, toStatus: 4, operatorType: 'USER', operatorId: user.id, remark: null, createdAt: appliedAt },
+          { actionType: 'SYSTEM_PURGE', fromStatus: 4, toStatus: 3, operatorType: 'SYSTEM', operatorId: null, remark: '冷静期结束，数据已清理，仅保留注销墓碑', createdAt: executedAt }
+        ]
+      }
+    }
+    if (!current) return { current: null, history: [], logs: [] }
+    const history = [{ cancellationId: user.id * 10, status: 3, requestedAt: requestedAt == null ? null : requestedAt - 30 * DAY_MS, recoveredAt: requestedAt == null ? null : requestedAt - 29 * DAY_MS, executedAt: null, reasonCode: 2 }]
+    const logs: UserCancellationTrace['logs'] = [
+      { actionType: 'ADMIN_RECOVER', fromStatus: 4, toStatus: 1, operatorType: 'ADMIN', operatorId: 1001, remark: '用户来电核实本人，已恢复', createdAt: requestedAt == null ? null : requestedAt - 29 * DAY_MS },
+      { actionType: 'APPLY', fromStatus: 1, toStatus: 4, operatorType: 'USER', operatorId: user.id, remark: null, createdAt: requestedAt }
+    ]
+    return { current, history, logs }
   },
   async pageNineSlotRecords(query: { pageNum: number; pageSize: number; startDate: string; endDate: string; keyword?: string }): Promise<NineSlotResult> {
     await delay()
@@ -544,11 +716,25 @@ export const api = {
       owner: {
         nickname: u?.nickname || `糖友${userId}`,
         phone: u?.phone || '',
-        age: u?.age || 0,
+        age: u?.age ?? null,
+        gender: userId % 2 === 0 ? 2 : 1,
+        genderText: userId % 2 === 0 ? '女' : '男',
         diabetesType: u?.diabetesType || '2 型糖尿病',
         registeredAt: u?.registeredAt || ''
       },
-      profile: { height: 168, weight: 66, medication: u?.diabetesType === '1 型糖尿病' ? '门冬胰岛素' : '二甲双胍 0.5g bid', exercise: '每周快走 3 次', diagnosedAt: '2021-06' },
+      profile: {
+        birthDate: u?.birthDate || '',
+        birthPrecision: u?.birthPrecision ?? 1,
+        bloodType: u?.bloodType ?? 0,
+        bloodTypeText: u?.bloodType == null ? '' : bloodTypeLabel(u.bloodType),
+        residence: u?.residence || '',
+        occupation: u?.occupation || '',
+        height: 168,
+        weight: 66,
+        medication: u?.diabetesType === '1 型糖尿病' ? '门冬胰岛素' : '二甲双胍 0.5g bid',
+        exercise: '每周快走 3 次',
+        diagnosedAt: '2021-06'
+      },
       trend,
       nodeStats,
       mealSummary: { recordDays: 12, avgCarbsG: 46, avgCal: 528, topFoods: ['米饭', '清炒西兰花', '鸡胸肉', '苹果'] },
