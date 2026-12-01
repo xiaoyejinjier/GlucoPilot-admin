@@ -30,6 +30,7 @@ interface AdminFeedbackRow {
   feedbackType: number
   feedbackTypeName?: string
   deviceId?: string | null
+  deviceName?: string | null
   deviceDescription?: string | null
   contentText: string
   replyStatus: number
@@ -138,6 +139,7 @@ function mapFeedback(row: AdminFeedbackRow): Feedback {
     userName: row.userName || `用户#${row.userId}`,
     type: row.feedbackTypeName || feedbackTypes[row.feedbackType] || '其他',
     deviceId: row.deviceId || undefined,
+    deviceName: row.deviceName || '',
     deviceDescription: row.deviceDescription || '',
     content: row.contentText || '',
     contact: row.contact || '',

@@ -14,7 +14,7 @@ function harness(options={}){
  function evaluate(source){const module={exports:{}};vm.runInNewContext(transpile(source),{module,exports:module.exports,require:name=>{assert.ok(deps[name],name);return deps[name]}});return module.exports}
  deps['@/composables/useServerPagination']=evaluate(fs.readFileSync(path.join(root,'src/composables/useServerPagination.ts'),'utf8'))
  const source=parse(fs.readFileSync(path.join(root,'src/views/users/FeedbackView.vue'),'utf8')).descriptor.scriptSetup.content
- const page=evaluate(source+'\nmodule.exports={dialog,form,q,list,types,saving,search,refresh,openHandle,saveReply,statusText};')
+ const page=evaluate(source+'\nmodule.exports={dialog,form,q,list,types,saving,search,refresh,openHandle,saveReply,statusText,feedbackDeviceName};')
  return {...page,state,row}
 }
 test('审批只显示待审批/已完成，空回复不提交，有效回复自动完成并刷新筛选和提醒',async()=>{
@@ -40,13 +40,21 @@ test('修改类型表后刷新即可获取新分类，停用选中类型会清�
  await p.refresh();assert.equal(p.types.value[0].id,6);assert.equal(p.q.type,'');assert.equal(p.state.queries.at(-1).feedbackType,undefined)
  p.q.type=6;await p.search();assert.equal(p.state.queries.at(-1).feedbackType,6)
 })
+test('反馈设备选择与自由填写说明分别展示，旧接口和无设备反馈有明确回退',async()=>{
+ const p=harness();await tick()
+ assert.equal(p.feedbackDeviceName({deviceId:'10',deviceName:'模拟血糖仪',deviceDescription:'小米手环'}),'模拟血糖仪')
+ assert.equal(p.feedbackDeviceName({deviceDescription:'小米手环'}),'未绑定或其他设备')
+ assert.equal(p.feedbackDeviceName({deviceId:'9007199254740993',deviceName:'  '}),'已绑定设备 #9007199254740993')
+ assert.equal(p.feedbackDeviceName({}),'—')
+})
 test('真实接口按官方回复映射两种状态，自动提交已完成兼容旧后端必填校验',async()=>{
  const module={exports:{}},calls=[]
- const rows=[{id:'1',replyStatus:1,officialReply:'处理中曾经回复',feedbackType:5,feedbackTypeName:'设备支持',deviceId:'9007199254740993',deviceDescription:'某品牌X2'},{id:'2',replyStatus:3,officialReply:null}]
+ const rows=[{id:'1',replyStatus:1,officialReply:'处理中曾经回复',feedbackType:5,feedbackTypeName:'设备支持',deviceId:'9007199254740993',deviceName:'模拟血糖仪',deviceDescription:'某品牌X2'},{id:'2',replyStatus:3,officialReply:null}]
  const deps={'@/mock':{api:{}},'@/config':{adminConfig:{useMock:false}},'@/api/cms-media':{},'@/utils/format':{fmtTime:v=>v||''},'@/utils/request':{get:async()=>({records:rows,total:2}),put:async(...args)=>{assert.equal(args[1].replyStatus,2,'旧后端要求replyStatus非空，回复操作应自动提交已完成');calls.push(args)}}}
  vm.runInNewContext(transpile(fs.readFileSync(path.join(root,'src/api/index.ts'),'utf8')),{module,exports:module.exports,URLSearchParams,require:name=>{assert.ok(deps[name],name);return deps[name]}})
  const api=module.exports.api,result=await api.pageFeedback({pageNum:1,pageSize:10})
  assert.equal(result.records[0].status,'done');assert.equal(result.records[1].status,'received')
  assert.equal(result.records[0].type,'设备支持');assert.equal(result.records[0].deviceId,'9007199254740993');assert.equal(result.records[0].deviceDescription,'某品牌X2')
+ assert.equal(result.records[0].deviceName,'模拟血糖仪');assert.equal(result.records[1].deviceName,'')
  await api.replyFeedback(1,' 回复内容 ');assert.equal(calls[0][0],'/admin/v1/feedbacks/1/reply');assert.equal(calls[0][1].officialReply,'回复内容');assert.equal(calls[0][1].replyStatus,2)
 })
