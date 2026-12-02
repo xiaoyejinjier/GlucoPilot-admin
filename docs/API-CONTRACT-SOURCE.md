@@ -1,5 +1,7 @@
 # API 契约来源说明
 
+2026-12-02 用户充值记录：新增 `GET /admin/v1/users/{id}/recharge-orders`，权限 `user:manage`，支持 `pageNum/pageSize/status`（每页最多50条）；返回统一分页充值订单及同订单历史 `balanceAfterCents`，金额单位为分，缺失余额为null。按路径用户ID限定范围，存在但无充值返回空页，不存在用户404，已注销账号保留的财务记录可查；响应no-store。用户列表增加只读抽屉，不触发查单、支付或资金更新，无数据库迁移。完整契约见后端 `docs/API-CONTRACT.md`。
+
 2026-12-01 账号注销管理：`GET /admin/v1/users` 新增可选 `cancelState=recoverable|expired`（大小写不敏感，空值不筛，其它值 400；用 `EXISTS` 子查询保证分页 total 准确），把 `accountStatus=4` 拆成「还能救」与「已过期待清理」；`accountStatus` 缺省时后端默认排除 `account_status=3` 墓碑账号，只有显式传 `3` 才返回。列表/详情共用 `UserItem` 新增 `cancelReasonCode`（1 不再使用 / 2 隐私 / 3 体验 / 4 其他）与 `cancelVerifyChannel`（1 短信 / 2 邮箱 / 3 微信），取自活跃凭据；新增 `cancelExecutedAt` 仅详情接口、已注销账号有值，列表恒为 null。新增只读 `GET /admin/v1/users/{id}/cancellation`，返回 `current` + `history` + `logs`（各取最近 20 条倒序，时间戳为 epoch ms），`logs[].operatorType` 为 `USER/ADMIN/SYSTEM` 字符串、`actionType` 含 `SYSTEM_ABORT`。`POST /users/{id}/cancellation/recover` 的 `remark` 收紧为必填 8–200 字（trim 后计数）。管理端只读 + 唯一可逆动作，不新增强制注销/立即清理/删号入口，权限仍为 `user:manage` 与 `user:cancel:recover`，无数据库迁移。
 
 2026-12-01 健康档案只读字段补全：`GET /admin/v1/users` 与 `/{id}` 的 `age` 改为服务端按 `user_health.birth_date` 派生（无生日回退库中 `age`，两者皆无返回 `null`）；`GET /admin/v1/users/{id}/archive` 的 `profile` 新增 `birthDate`/`birthPrecision`/`bloodType`/`bloodTypeText`/`residence`/`occupation`，`owner` 新增 `gender`（0 未填写 / 1 男 / 2 女）/`genderText`（服务端派生），口径与 `GET /api/v1/users/me` 一致。管理端仅只读展示，不新增写接口与权限点，权限仍为 `user:manage` 与 `health:archive:view`。前端对 `age=null` 显示 `—`，不再用 `0` 兜底。注销原因文案（`cancelReasonLabel`）与小程序 `CANCEL_REASONS` 统一为「不再使用 / 隐私顾虑 / 功能不满意 / 其他」。

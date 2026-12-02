@@ -61,6 +61,11 @@
           </template>
         </el-table-column>
         <el-table-column prop="registeredAt" label="注册时间" width="170" />
+        <el-table-column v-if="canViewRecharges" label="充值记录" width="115" align="center" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openRecharges(row)">查看记录</el-button>
+          </template>
+        </el-table-column>
         <!-- 操作列按流式排布：统一 16px 间距，按钮少时也不留空槽位，避免出现"半截空白" -->
         <el-table-column label="操作" :width="canViewMemory ? 280 : 200" fixed="right">
           <template #default="{ row }">
@@ -104,6 +109,7 @@
         @page-change="changePage"
       />
     </div>
+    <UserRechargeDrawer v-model="rechargeVisible" :user="rechargeUser" />
     <el-drawer v-model="detailVisible" title="用户详情" :size="560" destroy-on-close>
       <div v-loading="detailLoading" class="user-detail-content">
         <el-alert v-if="detailError" :title="detailError" type="error" :closable="false" show-icon />
@@ -241,6 +247,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Search } from '@element-plus/icons-vue'
 import { aiMemoryApi, api } from '@/api'
 import TablePagination from '@/components/TablePagination.vue'
+import UserRechargeDrawer from '@/components/UserRechargeDrawer.vue'
 import { useNow } from '@/composables/useNow'
 import { useServerPagination } from '@/composables/useServerPagination'
 import { useAuthStore } from '@/stores/auth'
@@ -250,6 +257,17 @@ import type { UserDetail } from '@/api/users'
 import { getAccessToken } from '@/utils/request'
 
 const auth = useAuthStore()
+const rechargeVisible = ref(false)
+const rechargeUser = ref<AppUser | null>(null)
+const canViewRecharges = computed(() => auth.hasPermission('user:manage'))
+
+/** 从用户列表进入指定账号的只读充值抽屉，沿用用户管理权限。 */
+function openRecharges(row: AppUser) {
+  if (!canViewRecharges.value) return
+  rechargeUser.value = row
+  rechargeVisible.value = true
+}
+
 const detailVisible=ref(false),detailLoading=ref(false),detailError=ref(''),detail=ref<UserDetail|null>(null)
 const cancellation=ref<UserCancellationTrace|null>(null),traceFailed=ref(false)
 let detailRun=0,alive=true
