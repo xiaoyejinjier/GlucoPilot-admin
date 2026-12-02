@@ -4,7 +4,9 @@ import type {
   AiPromptSaveResult, AiPromptScene, AiPromptTemplateListData, AiPromptTemplateRow,
   AiPromptTemplateSavePayload, AiSceneListData, AiSceneListResult, AiSceneModelOption, AiSceneRow,
   AiSceneSavePayload, AiUsageReport, AiChatSessionRow, AiChatMessageRow, AiChatMessageDetail,
-  AiChatContextView, AiAuditToolCallRow, AiAuditMemoryRow, AiAuditSummaryRow, AiAuditOcrTaskRow,
+  AiChatContextView, AiAuditToolCallRow,
+  KbDocPage, KbDocDetail, KbDocVersionRow, KbParsePreview, KbChunkPreview, KbEditResult, KbUploadCredential, KbBlockOp,
+  AiAuditMemoryRow, AiAuditSummaryRow, AiAuditOcrTaskRow,
 ModerationHitAuditRow, LocalizationAuditRow,
   AccountStatus, AppUser, Banner, DashboardStats, DeviceCloudAuthStatus, DeviceItem, DevicePageResult, DeviceSyncLogItem,
   DeviceSyncSamples,
@@ -1293,3 +1295,100 @@ export const localizationAuditApi = {
   }
 }
 export { resetDb } from '@/mock'
+
+/**
+ * 知识库管理（最小闭环：上传 → 解析预览 → 块级修订 → 提交 → 审阅 → 发布入库）。
+ *
+ * 上传是两步：先要预签名凭证直传对象存储，再把 storageKey 交给建版本接口——
+ * 正文不进应用进程，所以这里没有 multipart 上传。
+ */
+export const kbDocApi = {
+  async list(params: {
+    category?: string
+    riskLevel?: string
+    reviewState?: string
+    keyword?: string
+    pageNum?: number
+    pageSize?: number
+  } = {}) {
+    requireRemote()
+    const qs = queryString({
+      category: params.category,
+      riskLevel: params.riskLevel,
+      reviewState: params.reviewState,
+      keyword: params.keyword,
+      pageNum: params.pageNum ?? 1,
+      pageSize: params.pageSize ?? 20
+    })
+    const data = await get<KbDocPage>(`/admin/v1/ai/kb/docs?${qs}`)
+    return { records: (data?.records || []).map(numId), total: pageTotal(data?.total) }
+  },
+
+  async create(payload: {
+    docCode: string
+    category: string
+    title: string
+    riskLevel: string
+    priority?: number
+    remark?: string
+  }) {
+    requireRemote()
+    return post<number>('/admin/v1/ai/kb/docs', payload)
+  },
+
+  async detail(docId: number) {
+    requireRemote()
+    return get<KbDocDetail>(`/admin/v1/ai/kb/docs/${docId}`)
+  },
+
+  async uploadCredential(docId: number, fileName: string, sizeBytes: number) {
+    requireRemote()
+    const qs = queryString({ fileName, sizeBytes })
+    return post<KbUploadCredential>(`/admin/v1/ai/kb/docs/${docId}/upload-credential?${qs}`)
+  },
+
+  async createVersion(docId: number, payload: { storageKey: string; fileName: string; appVersionLabel?: string }) {
+    requireRemote()
+    return post<KbDocVersionRow>(`/admin/v1/ai/kb/docs/${docId}/versions`, payload)
+  },
+
+  async parse(docId: number, docVersion: number) {
+    requireRemote()
+    return post<KbParsePreview>(`/admin/v1/ai/kb/docs/${docId}/versions/${docVersion}/parse`)
+  },
+
+  async preview(docId: number, docVersion: number, params: { offset?: number; limit?: number; q?: string } = {}) {
+    requireRemote()
+    const qs = queryString({ offset: params.offset ?? 0, limit: params.limit ?? 50, q: params.q })
+    return get<KbParsePreview>(`/admin/v1/ai/kb/docs/${docId}/versions/${docVersion}/parse/preview?${qs}`)
+  },
+
+  async editBlocks(
+    docId: number,
+    docVersion: number,
+    payload: { baseRevision: number; ops: KbBlockOp[]; reason: string; confirmLargeChange?: boolean }
+  ) {
+    requireRemote()
+    return put<KbEditResult>(`/admin/v1/ai/kb/docs/${docId}/versions/${docVersion}/block-edits`, payload)
+  },
+
+  async chunkPreview(docId: number, docVersion: number, limit = 20) {
+    requireRemote()
+    return get<KbChunkPreview>(`/admin/v1/ai/kb/docs/${docId}/versions/${docVersion}/chunks/preview?limit=${limit}`)
+  },
+
+  async submit(docId: number, docVersion: number) {
+    requireRemote()
+    return post<KbDocVersionRow>(`/admin/v1/ai/kb/docs/${docId}/versions/${docVersion}/submit`)
+  },
+
+  async review(docId: number, docVersion: number, payload: { approve: boolean; note?: string }) {
+    requireRemote()
+    return post<KbDocVersionRow>(`/admin/v1/ai/kb/docs/${docId}/versions/${docVersion}/review`, payload)
+  },
+
+  async archive(docId: number, docVersion: number) {
+    requireRemote()
+    return post<KbDocVersionRow>(`/admin/v1/ai/kb/docs/${docId}/versions/${docVersion}/archive`)
+  }
+}

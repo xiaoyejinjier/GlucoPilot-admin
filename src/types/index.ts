@@ -1032,3 +1032,144 @@ export interface LocalizationAuditRow {
   translatedPreview: string | null
   updatedAt: string | null
 }
+
+/* ============================ 知识库（管理端闭环） ============================ */
+
+/** 知识库文档行（GET /admin/v1/ai/kb/docs）。 */
+export interface KbDocRow {
+  id: number
+  docCode: string
+  category: string
+  title: string
+  riskLevel: string
+  priority: number
+  latestVersion: number | null
+  latestState: string | null
+  chunkCount: number | null
+  tokenCount: number | null
+  updatedAt: string | null
+}
+
+export interface KbDocPage {
+  pageNum: number
+  pageSize: number
+  total: number
+  records: KbDocRow[]
+}
+
+/** 版本行：状态 + 解析/切片计数 + 审阅痕迹。 */
+export interface KbDocVersionRow {
+  docVersion: number
+  reviewState: string
+  sourceType: string
+  fileType: string | null
+  fileSize: number | null
+  chunkCount: number | null
+  tokenCount: number | null
+  parsedRevision: number | null
+  parsed: boolean
+  edited: boolean
+  submittedAt: string | null
+  reviewedAt: string | null
+  publishedAt: string | null
+  rejectNote: string | null
+  createdAt: string | null
+}
+
+export interface KbDocDetail {
+  doc: KbDocRow
+  remark: string | null
+  versions: KbDocVersionRow[]
+}
+
+/** 解析预览里的一块。 */
+export interface KbBlockView {
+  index: number
+  type: string
+  level: number | null
+  pageNum: number | null
+  text: string
+  preview: string
+  charCount: number
+  editable: boolean
+  edited: boolean
+}
+
+export interface KbOutlineNode {
+  level: number
+  text: string
+  pageNum: number
+  blockIndex: number
+}
+
+export interface KbParseWarning {
+  code: string
+  message: string
+}
+
+export interface KbParseStats {
+  pages: number
+  headings: number
+  blocks: number
+  chars: number
+  skippedEmptyPages: number
+  needsOcr: boolean
+  ocrPages: number
+  charset: string | null
+  normalizerVersion: string
+  elapsedMs: number
+}
+
+export interface KbParsePreview {
+  revision: number
+  edited: boolean
+  parsedAt: string | null
+  title: string | null
+  format: string
+  stats: KbParseStats
+  warnings: KbParseWarning[]
+  blocks: KbBlockView[]
+  total: number
+  hasMore: boolean
+  outline: KbOutlineNode[]
+}
+
+export interface KbChunkView {
+  chunkIndex: number
+  headingPath: string | null
+  tokenEstimate: number
+  charCount: number
+  strategy: string
+  preview: string
+}
+
+export interface KbChunkPreview {
+  total: number
+  totalTokens: number
+  chunks: KbChunkView[]
+  warning: string | null
+}
+
+/** 块级编辑的一条操作。 */
+export interface KbBlockOp {
+  op: 'UPDATE_TEXT' | 'UPDATE_LEVEL' | 'MERGE_NEXT' | 'DELETE_BLOCK' | 'SPLIT_BLOCK'
+  index: number
+  text?: string
+  level?: number
+  splitAt?: number
+}
+
+export interface KbEditResult {
+  revision: number
+  changed: number
+  autoDemoted: boolean
+  totalChars: number
+  blockCount: number
+  warning: string | null
+}
+
+export interface KbUploadCredential {
+  storageKey: string
+  uploadUrl: string
+  expireIn: number
+}

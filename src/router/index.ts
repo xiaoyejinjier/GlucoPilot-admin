@@ -88,7 +88,8 @@ export const routes: RouteRecordRaw[] = [
       { path: 'ai/usage', name: 'ai-usage', component: () => import('@/views/ai/AiUsageView.vue'), meta: { title: 'AI 用量', icon: 'DataLine', roles: ['admin'], permission: 'ai:usage:view' } },
       { path: 'ai/audit', name: 'ai-audit', component: () => import('@/views/ai/AiAuditView.vue'), meta: { title: 'AI 审计', icon: 'DocumentChecked', roles: ['admin'], permission: 'ai:chat:audit' } },
       { path: 'message/push', name: 'push', component: () => import('@/views/placeholder/PlaceholderView.vue'), meta: { title: '消息推送', icon: 'Bell', roles: ['admin'], placeholder: '消息推送（二期）', permission: 'message:push:manage' } },
-      { path: 'ai/config', name: 'ai-config', component: () => import('@/views/placeholder/PlaceholderView.vue'), meta: { title: 'AI 服务配置', icon: 'MagicStick', roles: ['admin'], placeholder: 'AI 服务配置（二期）', permission: 'ai:config:manage' } }
+      { path: 'ai/kb', name: 'ai-kb', component: () => import('@/views/ai/KbDocView.vue'), meta: { title: 'AI 知识库', icon: 'Collection', roles: ['admin'], permission: 'ai:kb:view' } },
+  { path: 'ai/config', name: 'ai-config', component: () => import('@/views/placeholder/PlaceholderView.vue'), meta: { title: 'AI 服务配置', icon: 'MagicStick', roles: ['admin'], placeholder: 'AI 服务配置（二期）', permission: 'ai:config:manage' } }
     ]
   },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/error/NotFoundView.vue'), meta: { title: '404', hidden: true } }
@@ -183,7 +184,8 @@ export const menuGroups: MenuGroup[] = [
       { path: '/ai/scene', title: '场景模型绑定', icon: 'Connection', permission: 'ai:scene:list' },
       { path: '/ai/usage', title: 'AI 用量', icon: 'DataLine', permission: 'ai:usage:view' },
       { path: '/ai/audit', title: 'AI 审计', icon: 'DocumentChecked', permission: 'ai:chat:audit' },
-      { path: '/ai/config', title: 'AI 服务配置', icon: 'Setting', permission: 'ai:config:manage' }
+      { path: '/ai/kb', title: 'AI 知识库', icon: 'Collection', permission: 'ai:kb:view' },
+  { path: '/ai/config', title: 'AI 服务配置', icon: 'Setting', permission: 'ai:config:manage' }
     ]
   },
   { title: '二期占位', icon: 'Coin', roles: ['admin'], children: [

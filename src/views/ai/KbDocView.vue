@@ -1,0 +1,665 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { kbDocApi } from '@/api'
+import type {
+  KbBlockOp,
+  KbBlockView,
+  KbChunkPreview,
+  KbDocRow,
+  KbDocVersionRow,
+  KbParsePreview
+} from '@/types'
+
+/**
+ * 知识库管理（最小闭环）：建文档 → 传原文 → 解析预览 → 块级修订 → 切片预览 → 提交 → 医生通过 → 发布入库。
+ *
+ * 页面刻意只有两处"写"：上传原文（产生新版本）与块级修订（改这一版的结构与文字）。
+ * 没有"整篇保存"——正文的每一次改动都要留下 reason，审计才读得懂谁把哪句改成了什么。
+ */
+
+const CATEGORY_TEXT: Record<string, string> = { MEDICAL: '医学知识', PRODUCT: '产品说明书' }
+const RISK_TEXT: Record<string, string> = { L1: 'L1 低', L2: 'L2 中', L3: 'L3 高' }
+const STATE_TEXT: Record<string, string> = {
+  DRAFT: '草稿',
+  IN_REVIEW: '待审阅',
+  PUBLISHED: '已发布',
+  ARCHIVED: '已下架'
+}
+const STATE_TAG: Record<string, string> = {
+  DRAFT: 'info',
+  IN_REVIEW: 'warning',
+  PUBLISHED: 'success',
+  ARCHIVED: 'danger'
+}
+const BLOCK_TEXT: Record<string, string> = {
+  HEADING: '标题',
+  PARAGRAPH: '正文',
+  TABLE: '表格',
+  CODE: '代码',
+  IMAGE: '图片',
+  PAGE_BREAK: '分页'
+}
+
+const loading = ref(false)
+const rows = ref<KbDocRow[]>([])
+const total = ref(0)
+const query = reactive({ category: '', riskLevel: '', reviewState: '', keyword: '', pageNum: 1, pageSize: 20 })
+
+const drawerOpen = ref(false)
+const detail = ref<{ doc: KbDocRow; remark: string | null; versions: KbDocVersionRow[] } | null>(null)
+const activeVersion = ref<number | null>(null)
+const workTab = ref<'parse' | 'chunk'>('parse')
+
+const preview = ref<KbParsePreview | null>(null)
+const previewLoading = ref(false)
+const chunks = ref<KbChunkPreview | null>(null)
+const chunkLoading = ref(false)
+
+const uploading = ref(false)
+const fileInput = ref<HTMLInputElement | null>(null)
+
+const createVisible = ref(false)
+const createForm = reactive({ docCode: '', category: 'MEDICAL', title: '', riskLevel: 'L1', priority: 10, remark: '' })
+
+const editVisible = ref(false)
+const editForm = reactive({ blockIndex: -1, text: '', level: 0, splitAt: 0, reason: '', confirmLargeChange: false })
+const editOp = ref<'' | 'UPDATE_TEXT' | 'UPDATE_LEVEL' | 'MERGE_NEXT' | 'DELETE_BLOCK' | 'SPLIT_BLOCK'>('')
+
+const currentVersion = computed(() =>
+  detail.value?.versions.find((item) => item.docVersion === activeVersion.value) || null
+)
+
+const canEdit = computed(() =>
+  !!currentVersion.value && (currentVersion.value.reviewState === 'DRAFT' || currentVersion.value.reviewState === 'IN_REVIEW')
+)
+
+const canSubmit = computed(() => !!currentVersion.value && currentVersion.value.reviewState === 'DRAFT' && currentVersion.value.parsed)
+
+async function loadList() {
+  loading.value = true
+  try {
+    const page = await kbDocApi.list({ ...query })
+    rows.value = page.records
+    total.value = page.total
+  } catch (error) {
+    ElMessage.error(`加载失败：${(error as Error).message}`)
+  } finally {
+    loading.value = false
+  }
+}
+
+function resetQuery() {
+  query.category = ''
+  query.riskLevel = ''
+  query.reviewState = ''
+  query.keyword = ''
+  query.pageNum = 1
+  loadList()
+}
+
+async function openDoc(row: KbDocRow) {
+  drawerOpen.value = true
+  await reloadDetail(row.id)
+}
+
+async function reloadDetail(docId = detail.value?.doc.id) {
+  if (!docId) return
+  try {
+    detail.value = await kbDocApi.detail(docId)
+    const versions = detail.value.versions
+    if (!versions.some((item) => item.docVersion === activeVersion.value)) {
+      activeVersion.value = versions.length ? versions[0].docVersion : null
+    }
+    await loadPreview()
+  } catch (error) {
+    ElMessage.error(`读取详情失败：${(error as Error).message}`)
+  }
+}
+
+async function loadPreview() {
+  const docId = detail.value?.doc.id
+  if (!docId || !activeVersion.value) {
+    preview.value = null
+    chunks.value = null
+    return
+  }
+  previewLoading.value = true
+  try {
+    preview.value = await kbDocApi.preview(docId, activeVersion.value, { limit: 200 })
+  } catch (error) {
+    preview.value = null
+    // 未解析的版本没有块序列，这不是错误
+    if ((error as Error).message && !String((error as Error).message).includes('未解析')) {
+      ElMessage.warning(`解析预览不可用：${(error as Error).message}`)
+    }
+  } finally {
+    previewLoading.value = false
+  }
+}
+
+async function runParse() {
+  const docId = detail.value?.doc.id
+  if (!docId || !activeVersion.value) return
+  previewLoading.value = true
+  try {
+    preview.value = await kbDocApi.parse(docId, activeVersion.value)
+    ElMessage.success(`解析完成：${preview.value.stats?.blocks ?? 0} 块 / ${preview.value.stats?.chars ?? 0} 字`)
+    await reloadDetail()
+  } catch (error) {
+    ElMessage.error(`解析失败：${(error as Error).message}`)
+  } finally {
+    previewLoading.value = false
+  }
+}
+
+async function loadChunks() {
+  const docId = detail.value?.doc.id
+  if (!docId || !activeVersion.value) return
+  chunkLoading.value = true
+  try {
+    chunks.value = await kbDocApi.chunkPreview(docId, activeVersion.value, 30)
+  } catch (error) {
+    chunks.value = null
+    ElMessage.warning(`切片预览不可用：${(error as Error).message}`)
+  } finally {
+    chunkLoading.value = false
+  }
+}
+
+function onTabChange(name: string | number) {
+  if (name === 'chunk') loadChunks()
+}
+
+function startEdit(block: KbBlockView, op: NonNullable<typeof editOp.value>) {
+  editOp.value = op
+  editForm.blockIndex = block.index
+  editForm.text = block.text
+  editForm.level = block.level ?? 0
+  editForm.splitAt = Math.max(1, Math.floor(block.charCount / 2))
+  editForm.reason = ''
+  editForm.confirmLargeChange = false
+  editVisible.value = true
+}
+
+async function submitEdit() {
+  const docId = detail.value?.doc.id
+  if (!docId || !activeVersion.value || !preview.value || !editOp.value) return
+  if (editForm.reason.trim().length < 4) {
+    ElMessage.warning('修订理由至少 4 个字——半年后回看时，这是唯一能解释"为什么改"的东西')
+    return
+  }
+  const op: KbBlockOp = { op: editOp.value, index: editForm.blockIndex }
+  if (editOp.value === 'UPDATE_TEXT') op.text = editForm.text
+  if (editOp.value === 'UPDATE_LEVEL') op.level = editForm.level
+  if (editOp.value === 'SPLIT_BLOCK') op.splitAt = editForm.splitAt
+
+  try {
+    const result = await kbDocApi.editBlocks(docId, activeVersion.value, {
+      baseRevision: preview.value.revision,
+      ops: [op],
+      reason: editForm.reason.trim(),
+      confirmLargeChange: editForm.confirmLargeChange
+    })
+    editVisible.value = false
+    if (result.autoDemoted) ElMessage.warning('版本已进入待审阅状态，本次修改把它打回了草稿')
+    if (result.warning) ElMessage.warning(result.warning)
+    else ElMessage.success(`已保存，修订号 → ${result.revision}`)
+    await reloadDetail()
+  } catch (error) {
+    ElMessage.error(`修订失败：${(error as Error).message}`)
+  }
+}
+
+async function uploadVersion(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  const docId = detail.value?.doc.id
+  if (!file || !docId) return
+  uploading.value = true
+  try {
+    const credential = await kbDocApi.uploadCredential(docId, file.name, file.size)
+    // 直传接口只接受 octet-stream（服务端按 storageKey 决定真实类型，不看 Content-Type）
+    const response = await fetch(credential.uploadUrl, {
+      method: 'PUT',
+      body: file,
+      headers: { 'Content-Type': 'application/octet-stream' }
+    })
+    if (!response.ok) throw new Error(`直传失败（HTTP ${response.status}）`)
+    const version = await kbDocApi.createVersion(docId, {
+      storageKey: credential.storageKey,
+      fileName: file.name,
+      appVersionLabel: createForm.remark || undefined
+    })
+    ElMessage.success(`已建版本 v${version.docVersion}（${version.reviewState}）`)
+    activeVersion.value = version.docVersion
+    await reloadDetail(docId)
+  } catch (error) {
+    ElMessage.error(`上传失败：${(error as Error).message}`)
+  } finally {
+    uploading.value = false
+    input.value = ''
+  }
+}
+
+async function submitReview(approve: boolean) {
+  const docId = detail.value?.doc.id
+  if (!docId || !activeVersion.value) return
+  let note = ''
+  if (!approve) {
+    try {
+      const result = await ElMessageBox.prompt('驳回必须说明原因（≥4 字），运营会看到这句话', '驳回', {
+        inputPlaceholder: '例如：禁忌症一节缺少妊娠期说明',
+        inputValidator: (value: string) => (value && value.trim().length >= 4 ? true : '至少 4 个字')
+      })
+      note = result.value.trim()
+    } catch {
+      return
+    }
+  }
+  try {
+    const version = await kbDocApi.review(docId, activeVersion.value, { approve, note })
+    ElMessage.success(approve ? '已发布，索引任务已投递' : `已驳回：${version.rejectNote || ''}`)
+    await reloadDetail(docId)
+    await loadList()
+  } catch (error) {
+    ElMessage.error(`审阅失败：${(error as Error).message}`)
+  }
+}
+
+async function submitForReview() {
+  const docId = detail.value?.doc.id
+  if (!docId || !activeVersion.value) return
+  try {
+    await kbDocApi.submit(docId, activeVersion.value)
+    ElMessage.success('已提交，等待医生审阅')
+    await reloadDetail(docId)
+    await loadList()
+  } catch (error) {
+    ElMessage.error(`提交失败：${(error as Error).message}`)
+  }
+}
+
+async function archiveVersion() {
+  const docId = detail.value?.doc.id
+  if (!docId || !activeVersion.value) return
+  try {
+    await ElMessageBox.confirm('下架会立刻让这一版从检索面消失（向量也会被清理），确认？', '下架', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
+    await kbDocApi.archive(docId, activeVersion.value)
+    ElMessage.success('已下架')
+    await reloadDetail(docId)
+    await loadList()
+  } catch (error) {
+    ElMessage.error(`下架失败：${(error as Error).message}`)
+  }
+}
+
+async function createDoc() {
+  if (!createForm.docCode.trim() || !createForm.title.trim()) {
+    ElMessage.warning('编码与标题都必填')
+    return
+  }
+  try {
+    const docId = await kbDocApi.create({
+      docCode: createForm.docCode.trim(),
+      category: createForm.category,
+      title: createForm.title.trim(),
+      riskLevel: createForm.riskLevel,
+      priority: createForm.priority,
+      remark: createForm.remark || undefined
+    })
+    createVisible.value = false
+    createForm.docCode = ''
+    createForm.title = ''
+    createForm.remark = ''
+    await loadList()
+    ElMessage.success('已建文档，接着上传原文')
+    drawerOpen.value = true
+    activeVersion.value = null
+    await reloadDetail(docId)
+  } catch (error) {
+    ElMessage.error(`新建失败：${(error as Error).message}`)
+  }
+}
+
+function pickFile() {
+  fileInput.value?.click()
+}
+
+function onPageChange(page: number) {
+  query.pageNum = page
+  loadList()
+}
+
+onMounted(loadList)
+</script>
+
+<template>
+  <div class="page-wrap kb-page">
+    <div class="head">
+      <h2 class="page-title">AI 知识库</h2>
+      <p class="text-muted description">
+        知识库内容只有「发布」之后才会进入检索：上传原文 → 解析预览 → 块级修订 → 提交 → 医生通过 → 发布入库（落索引任务）。
+        正文只能一块一块改，每次都要写理由——审计读的就是这句话。
+      </p>
+    </div>
+
+    <el-card class="kt-card" shadow="never">
+      <div class="toolbar">
+        <el-select v-model="query.category" placeholder="全部类目" clearable style="width: 140px">
+          <el-option label="医学知识" value="MEDICAL" />
+          <el-option label="产品说明书" value="PRODUCT" />
+        </el-select>
+        <el-select v-model="query.riskLevel" placeholder="全部风险" clearable style="width: 120px">
+          <el-option label="L1 低" value="L1" />
+          <el-option label="L2 中" value="L2" />
+          <el-option label="L3 高" value="L3" />
+        </el-select>
+        <el-select v-model="query.reviewState" placeholder="全部状态" clearable style="width: 130px">
+          <el-option label="草稿" value="DRAFT" />
+          <el-option label="待审阅" value="IN_REVIEW" />
+          <el-option label="已发布" value="PUBLISHED" />
+          <el-option label="已下架" value="ARCHIVED" />
+        </el-select>
+        <el-input v-model="query.keyword" placeholder="搜索编码或标题" clearable style="width: 220px" @keyup.enter="loadList" />
+        <el-button type="primary" @click="loadList">搜索</el-button>
+        <el-button @click="resetQuery">重置</el-button>
+        <span class="spacer" />
+        <el-button type="primary" plain @click="createVisible = true">新建文档</el-button>
+      </div>
+
+      <el-table :data="rows" v-loading="loading" stripe size="small" empty-text="还没有知识库文档">
+        <el-table-column prop="id" label="ID" width="60" />
+        <el-table-column prop="docCode" label="编码" min-width="140" show-overflow-tooltip />
+        <el-table-column prop="title" label="标题" min-width="220" show-overflow-tooltip />
+        <el-table-column label="类目" width="110">
+          <template #default="{ row }">{{ CATEGORY_TEXT[row.category] || row.category }}</template>
+        </el-table-column>
+        <el-table-column label="风险" width="80">
+          <template #default="{ row }">{{ RISK_TEXT[row.riskLevel] || row.riskLevel }}</template>
+        </el-table-column>
+        <el-table-column label="最新状态" width="100">
+          <template #default="{ row }">
+            <el-tag v-if="row.latestState" :type="STATE_TAG[row.latestState] || 'info'" size="small">
+              {{ STATE_TEXT[row.latestState] || row.latestState }}
+            </el-tag>
+            <span v-else class="text-muted">未建版本</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="latestVersion" label="版本" width="70" />
+        <el-table-column prop="chunkCount" label="切片" width="70" />
+        <el-table-column prop="updatedAt" label="更新时间" width="170" />
+        <el-table-column label="操作" width="90" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openDoc(row)">打开</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <el-pagination
+        class="pager"
+        layout="total, prev, pager, next"
+        :total="total"
+        :page-size="query.pageSize"
+        :current-page="query.pageNum"
+        @current-change="onPageChange"
+      />
+    </el-card>
+
+    <el-drawer v-model="drawerOpen" size="62%" title="知识库文档">
+      <template v-if="detail">
+        <div class="doc-head">
+          <div class="doc-title">{{ detail.doc.title }}</div>
+          <div class="doc-meta text-muted">
+            {{ detail.doc.docCode }} · {{ CATEGORY_TEXT[detail.doc.category] || detail.doc.category }} ·
+            {{ RISK_TEXT[detail.doc.riskLevel] || detail.doc.riskLevel }}
+          </div>
+          <div v-if="detail.remark" class="text-muted doc-remark">备注：{{ detail.remark }}</div>
+        </div>
+
+        <div class="version-bar">
+          <el-select v-model="activeVersion" placeholder="选择版本" style="width: 220px" @change="loadPreview">
+            <el-option
+              v-for="item in detail.versions"
+              :key="item.docVersion"
+              :value="item.docVersion"
+              :label="`v${item.docVersion} · ${STATE_TEXT[item.reviewState] || item.reviewState}${item.edited ? ' · 已修订' : ''}`"
+            />
+          </el-select>
+          <el-button :loading="uploading" @click="pickFile">上传新版本</el-button>
+          <input ref="fileInput" type="file" class="hidden-file" @change="uploadVersion" />
+          <el-button v-if="canSubmit" type="primary" plain @click="submitForReview">提交审阅</el-button>
+          <el-button v-if="currentVersion?.reviewState === 'IN_REVIEW'" type="success" @click="submitReview(true)">通过并发布</el-button>
+          <el-button v-if="currentVersion?.reviewState === 'IN_REVIEW'" type="warning" plain @click="submitReview(false)">驳回</el-button>
+          <el-button v-if="currentVersion?.reviewState === 'PUBLISHED'" type="danger" plain @click="archiveVersion">下架</el-button>
+          <el-button v-if="canEdit" type="primary" @click="runParse" :loading="previewLoading">重新解析</el-button>
+        </div>
+
+        <el-alert
+          v-if="currentVersion?.rejectNote"
+          class="reject-note"
+          type="warning"
+          :closable="false"
+          :title="`驳回原因：${currentVersion.rejectNote}`"
+        />
+
+        <el-tabs v-model="workTab" class="work-tabs" @tab-change="onTabChange">
+          <el-tab-pane name="parse" label="解析预览">
+            <div v-if="preview" class="parse-head">
+              <span>修订号 <b>{{ preview.revision }}</b></span>
+              <span>{{ preview.stats?.blocks ?? 0 }} 块 / {{ preview.stats?.chars ?? 0 }} 字</span>
+              <span>{{ preview.stats?.headings ?? 0 }} 个标题</span>
+              <span v-if="preview.stats?.needsOcr" class="warn">含扫描页 {{ preview.stats?.ocrPages ?? 0 }} 页，需要 OCR</span>
+              <span v-if="preview.edited" class="warn">已人工修订</span>
+            </div>
+            <el-alert
+              v-for="warn in preview?.warnings || []"
+              :key="warn.code + warn.message"
+              class="parse-warn"
+              type="warning"
+              :closable="false"
+              :title="`${warn.code}：${warn.message}`"
+            />
+
+            <el-table v-if="preview" :data="preview.blocks" v-loading="previewLoading" size="small" row-key="index">
+              <el-table-column prop="index" label="#" width="56" />
+              <el-table-column label="类型" width="80">
+                <template #default="{ row }">
+                  <el-tag size="small" effect="plain">{{ BLOCK_TEXT[row.type] || row.type }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="层级" width="70">
+                <template #default="{ row }">{{ row.level ?? '-' }}</template>
+              </el-table-column>
+              <el-table-column prop="pageNum" label="页" width="60" />
+              <el-table-column prop="charCount" label="字数" width="70" />
+              <el-table-column label="内容" min-width="360">
+                <template #default="{ row }">
+                  <span :class="{ 'edited-mark': row.edited }">{{ row.preview }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="200" fixed="right">
+                <template #default="{ row }">
+                  <el-button link type="primary" :disabled="!canEdit" @click="startEdit(row, 'UPDATE_TEXT')">改正文</el-button>
+                  <el-button link type="primary" :disabled="!canEdit" @click="startEdit(row, 'UPDATE_LEVEL')">改层级</el-button>
+                  <el-dropdown trigger="click" :disabled="!canEdit">
+                    <el-button link type="primary">更多</el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item @click="startEdit(row, 'SPLIT_BLOCK')">从此块拆分</el-dropdown-item>
+                        <el-dropdown-item @click="startEdit(row, 'MERGE_NEXT')">与下一块合并</el-dropdown-item>
+                        <el-dropdown-item @click="startEdit(row, 'DELETE_BLOCK')">删除此块</el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-empty v-else description="这个版本还没有解析结果——先点「重新解析」" />
+          </el-tab-pane>
+
+          <el-tab-pane name="chunk" label="切片预览">
+            <div v-if="chunks" class="parse-head">
+              <span>共 <b>{{ chunks.total }}</b> 块</span>
+              <span>合计约 {{ chunks.totalTokens }} token</span>
+              <span v-if="chunks.warning" class="warn">{{ chunks.warning }}</span>
+            </div>
+            <el-table v-if="chunks" :data="chunks.chunks" v-loading="chunkLoading" size="small">
+              <el-table-column prop="chunkIndex" label="#" width="56" />
+              <el-table-column prop="strategy" label="策略" width="90" />
+              <el-table-column prop="tokenEstimate" label="token" width="80" />
+              <el-table-column prop="charCount" label="字数" width="80" />
+              <el-table-column prop="headingPath" label="所属小节" min-width="200" show-overflow-tooltip />
+              <el-table-column prop="preview" label="正文预览" min-width="380" show-overflow-tooltip />
+            </el-table>
+            <el-empty v-else description="切一下看看检索单元长什么样（点开这个页签会自动算）" />
+          </el-tab-pane>
+        </el-tabs>
+      </template>
+    </el-drawer>
+
+    <el-dialog v-model="createVisible" title="新建知识库文档" width="520px">
+      <el-form label-width="90px">
+        <el-form-item label="文档编码" required>
+          <el-input v-model="createForm.docCode" placeholder="如 DM-DRUG-001（发布后不建议改）" />
+        </el-form-item>
+        <el-form-item label="标题" required>
+          <el-input v-model="createForm.title" placeholder="如 二甲双胍用药说明" />
+        </el-form-item>
+        <el-form-item label="类目">
+          <el-select v-model="createForm.category" style="width: 100%">
+            <el-option label="医学知识" value="MEDICAL" />
+            <el-option label="产品说明书" value="PRODUCT" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="风险级">
+          <el-select v-model="createForm.riskLevel" style="width: 100%">
+            <el-option label="L1 低（科普、说明）" value="L1" />
+            <el-option label="L2 中（含指标解释）" value="L2" />
+            <el-option label="L3 高（含剂量、禁忌）" value="L3" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="优先级">
+          <el-input-number v-model="createForm.priority" :min="1" :max="99" />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="createForm.remark" type="textarea" :rows="2" placeholder="来源、适用范围等（运营可见）" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="createVisible = false">取消</el-button>
+        <el-button type="primary" @click="createDoc">创建</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="editVisible" :title="`块级修订 · #${editForm.blockIndex}`" width="640px">
+      <el-form label-width="90px">
+        <el-form-item v-if="editOp === 'UPDATE_TEXT'" label="正文">
+          <el-input v-model="editForm.text" type="textarea" :rows="6" />
+        </el-form-item>
+        <el-form-item v-if="editOp === 'UPDATE_LEVEL'" label="层级">
+          <el-select v-model="editForm.level" style="width: 100%">
+            <el-option label="一级标题" :value="1" />
+            <el-option label="二级标题" :value="2" />
+            <el-option label="三级标题" :value="3" />
+            <el-option label="改为正文" :value="0" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="editOp === 'SPLIT_BLOCK'" label="切分位置">
+          <el-input-number v-model="editForm.splitAt" :min="1" />
+          <span class="text-muted hint">从第几个字符切开（不算标题前缀）</span>
+        </el-form-item>
+        <el-form-item v-if="editOp === 'MERGE_NEXT'" label="提示">
+          <span class="text-muted">这一块会与下一块合并成一块，正文用换行连接。</span>
+        </el-form-item>
+        <el-form-item v-if="editOp === 'DELETE_BLOCK'" label="提示">
+          <span class="text-muted">删除后全量重切；医学类文档若删掉含剂量/药名的段落会被拦下。</span>
+        </el-form-item>
+        <el-form-item label="修订理由" required>
+          <el-input v-model="editForm.reason" type="textarea" :rows="2" placeholder="至少 4 个字，写清为什么改" />
+        </el-form-item>
+        <el-form-item label="二次确认">
+          <el-checkbox v-model="editForm.confirmLargeChange">总字数变化超过 30% 时我已确认</el-checkbox>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="editVisible = false">取消</el-button>
+        <el-button type="primary" @click="submitEdit">保存修订</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped>
+.toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.spacer {
+  flex: 1;
+}
+.pager {
+  margin-top: 12px;
+  justify-content: flex-end;
+}
+.doc-head {
+  margin-bottom: 12px;
+}
+.doc-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--kt-ink);
+}
+.doc-meta {
+  font-size: 13px;
+  margin-top: 4px;
+}
+.doc-remark {
+  font-size: 13px;
+  margin-top: 4px;
+}
+.version-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.hidden-file {
+  display: none;
+}
+.reject-note {
+  margin-bottom: 12px;
+}
+.work-tabs {
+  margin-top: 4px;
+}
+.parse-head {
+  display: flex;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--kt-muted);
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.parse-head .warn {
+  color: #b88230;
+}
+.parse-warn {
+  margin-bottom: 8px;
+}
+.edited-mark {
+  color: #b88230;
+}
+.hint {
+  margin-left: 8px;
+  font-size: 12px;
+}
+</style>
