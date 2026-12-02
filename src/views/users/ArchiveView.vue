@@ -52,7 +52,7 @@
                     <el-tag size="small" effect="light">{{ archive.owner.diabetesType }}</el-tag>
                     <el-tag v-if="userStatus === 'disabled'" size="small" type="danger" effect="light">已禁用</el-tag>
                   </div>
-                  <div class="meta">{{ archive.owner.phone }} · {{ archive.owner.age }} 岁 · 注册于 {{ archive.owner.registeredAt }}</div>
+                  <div class="meta">{{ archive.owner.phone }} · {{ archive.owner.age == null ? '年龄未填写' : archive.owner.age + ' 岁' }} · 注册于 {{ archive.owner.registeredAt }}</div>
                 </div>
               </div>
               <div class="head-actions">
@@ -88,23 +88,41 @@
               </el-col>
             </el-row>
 
-            <!-- 趋势图 + 基础资料 -->
+            <!-- 趋势图 -->
             <el-row :gutter="12" class="mb12">
-              <el-col :span="16">
+              <el-col :span="24">
                 <div class="kt-card">
                   <div class="block-title">近 7 日日均血糖与达标率</div>
                   <EChart :option="trendOption" height="240px" />
                 </div>
               </el-col>
-              <el-col :span="8">
-                <div class="kt-card">
-                  <div class="block-title">基础资料</div>
-                  <el-descriptions :column="1" size="small" border>
+            </el-row>
+
+            <!-- 档案资料：与小程序端一致，拆为基础信息 / 健康指标 左右两栏只读展示 -->
+            <el-row :gutter="12" class="mb12">
+              <el-col :span="12">
+                <div class="kt-card fill-card">
+                  <div class="block-title">基础信息</div>
+                  <el-descriptions class="archive-desc" :column="1" size="small" border label-width="92px">
+                    <el-descriptions-item label="出生年月">{{ birthText }}</el-descriptions-item>
+                    <el-descriptions-item label="年龄">{{ archive.owner.age == null ? '—' : `${archive.owner.age} 岁` }}</el-descriptions-item>
+                    <el-descriptions-item label="性别">{{ orUnset(archive.owner.genderText) }}</el-descriptions-item>
+                    <el-descriptions-item label="血型">{{ orUnset(archive.profile.bloodTypeText || bloodTypeLabel(archive.profile.bloodType)) }}</el-descriptions-item>
+                    <el-descriptions-item label="居住地">{{ orUnset(archive.profile.residence) }}</el-descriptions-item>
+                    <el-descriptions-item label="职业">{{ orUnset(archive.profile.occupation) }}</el-descriptions-item>
+                  </el-descriptions>
+                </div>
+              </el-col>
+              <el-col :span="12">
+                <div class="kt-card fill-card">
+                  <div class="block-title">健康指标</div>
+                  <el-descriptions class="archive-desc" :column="1" size="small" border label-width="92px">
                     <el-descriptions-item label="身高">{{ archive.profile.height == null ? '—' : `${archive.profile.height} cm` }}</el-descriptions-item>
                     <el-descriptions-item label="体重">{{ archive.profile.weight == null ? '—' : `${archive.profile.weight} kg` }}</el-descriptions-item>
+                    <el-descriptions-item label="糖尿病类型">{{ archive.owner.diabetesType }}</el-descriptions-item>
                     <el-descriptions-item label="确诊时间">{{ archive.profile.diagnosedAt }}</el-descriptions-item>
                     <el-descriptions-item label="用药">{{ archive.profile.medication }}</el-descriptions-item>
-                    <el-descriptions-item label="运动">{{ archive.profile.exercise }}</el-descriptions-item>
+                    <el-descriptions-item label="运动习惯">{{ archive.profile.exercise }}</el-descriptions-item>
                   </el-descriptions>
                 </div>
               </el-col>
@@ -113,7 +131,7 @@
             <!-- 分时段 + 饮食 -->
             <el-row :gutter="12">
               <el-col :span="12">
-                <div class="kt-card">
+                <div class="kt-card fill-card">
                   <div class="block-title">分时段血糖均值</div>
                   <el-table :data="archive.nodeStats" size="small">
                     <el-table-column prop="nodeName" label="时段" />
@@ -127,7 +145,7 @@
                 </div>
               </el-col>
               <el-col :span="12">
-                <div class="kt-card">
+                <div class="kt-card fill-card">
                   <div class="block-title">饮食记录汇总</div>
                   <el-descriptions :column="1" size="small">
                     <el-descriptions-item label="记录天数">{{ archive.mealSummary.recordDays }} 天</el-descriptions-item>
@@ -160,6 +178,7 @@ import type { EChartsOption } from 'echarts'
 import { api } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import EChart from '@/components/EChart.vue'
+import { birthDateText, bloodTypeLabel } from '@/utils/format'
 import type { AppUser, HealthArchive } from '@/types'
 
 const auth = useAuthStore()
@@ -204,6 +223,16 @@ const avg7 = computed(() => {
 const latestOk = computed(() => archive.value?.trend[archive.value.trend.length - 1]?.okRate ?? 0)
 const okColor = computed(() => (latestOk.value >= 70 ? 'var(--kt-brand)' : latestOk.value >= 40 ? 'var(--kt-warn)' : 'var(--kt-danger)'))
 const totalSamples = computed(() => archive.value?.nodeStats.reduce((s, n) => s + n.samples, 0) ?? 0)
+
+/** 出生年月：按 precision 截断，空值显示「未填写」 */
+const birthText = computed(() => {
+  const p = archive.value?.profile
+  return p ? birthDateText(p.birthDate, p.birthPrecision) || '未填写' : '未填写'
+})
+
+function orUnset(v: string): string {
+  return v || '未填写'
+}
 
 function levelColor(v: number): string {
   if (v < 3.9 || v >= 10) return 'var(--kt-danger)'
@@ -259,6 +288,10 @@ const trendOption = computed<EChartsOption>(() => {
 .mini .num { font-size: 22px; font-weight: 700; margin-top: 4px; }
 .mini .unit { font-size: 12px; color: var(--kt-muted); margin-left: 4px; font-weight: 400; }
 .block-title { font-weight: 600; margin-bottom: 10px; }
+/* 同行卡片等高：随 el-col 拉伸，避免左右高度参差留白 */
+.fill-card { height: 100%; box-sizing: border-box; }
+.archive-desc :deep(.el-descriptions__label) { width: 92px; white-space: nowrap; }
+.archive-desc :deep(.el-descriptions__content) { color: var(--kt-ink); }
 .summary-card { margin-top: 12px; }
 .summary-text { line-height: 1.8; color: var(--kt-ink); }
 </style>
