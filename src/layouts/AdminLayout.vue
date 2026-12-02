@@ -178,6 +178,7 @@ function onUserCommand(cmd: string) {
 .layout-side { width: var(--kt-sidebar-w); background: var(--kt-surface); border-right: 1px solid var(--kt-line); display: flex; flex-direction: column; transition: width 0.2s; }
 .layout-side.collapsed { width: var(--kt-sidebar-w-collapsed); }
 .brand { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px; cursor: pointer; border-bottom: 1px solid var(--kt-line); overflow: hidden; white-space: nowrap; }
+.layout-side.collapsed .brand { justify-content: center; padding: 0; gap: 0; }
 .brand-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--kt-brand); flex: none; box-shadow: 0 0 0 4px var(--kt-brand-soft); }
 .brand-name { font-weight: 700; font-size: 15px; color: var(--kt-ink); }
 .brand-sub { font-size: 11px; color: var(--kt-muted); }
