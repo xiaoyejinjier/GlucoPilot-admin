@@ -6,6 +6,7 @@ import type {
   AiSceneSavePayload, AiUsageReport, AiChatSessionRow, AiChatMessageRow, AiChatMessageDetail,
   AiChatContextView, AiAuditToolCallRow,
   KbDocPage, KbDocDetail, KbDocVersionRow, KbParsePreview, KbChunkPreview, KbEditResult, KbUploadCredential, KbBlockOp,
+  KbReviewQueue,
   AiAuditMemoryRow, AiAuditSummaryRow, AiAuditOcrTaskRow,
 ModerationHitAuditRow, LocalizationAuditRow,
   AccountStatus, AppUser, Banner, DashboardStats, DeviceCloudAuthStatus, DeviceItem, DevicePageResult, DeviceSyncLogItem,
@@ -1390,5 +1391,21 @@ export const kbDocApi = {
   async archive(docId: number, docVersion: number) {
     requireRemote()
     return post<KbDocVersionRow>(`/admin/v1/ai/kb/docs/${docId}/versions/${docVersion}/archive`)
+  },
+
+  /**
+   * 待我审：后端已排除"自己提交的"，前端不再过滤一次（两处过滤迟早口径不一致）。
+   */
+  async pendingReviews(params: { pageNum?: number; pageSize?: number } = {}) {
+    requireRemote()
+    const qs = queryString({ pageNum: params.pageNum ?? 1, pageSize: params.pageSize ?? 20 })
+    const data = await get<KbReviewQueue>(`/admin/v1/ai/kb/docs/reviews/pending?${qs}`)
+    // 队列行没有 id（主键是 docId+docVersion），不能套 numId，只把两个数字字段转成 number
+    const records = (data?.records || []).map((row) => ({
+      ...row,
+      docId: Number(row.docId),
+      docVersion: Number(row.docVersion)
+    }))
+    return { records, total: pageTotal(data?.total) }
   }
 }

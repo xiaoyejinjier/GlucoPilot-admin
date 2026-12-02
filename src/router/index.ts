@@ -89,6 +89,7 @@ export const routes: RouteRecordRaw[] = [
       { path: 'ai/audit', name: 'ai-audit', component: () => import('@/views/ai/AiAuditView.vue'), meta: { title: 'AI 审计', icon: 'DocumentChecked', roles: ['admin'], permission: 'ai:chat:audit' } },
       { path: 'message/push', name: 'push', component: () => import('@/views/placeholder/PlaceholderView.vue'), meta: { title: '消息推送', icon: 'Bell', roles: ['admin'], placeholder: '消息推送（二期）', permission: 'message:push:manage' } },
       { path: 'ai/kb', name: 'ai-kb', component: () => import('@/views/ai/KbDocView.vue'), meta: { title: 'AI 知识库', icon: 'Collection', roles: ['admin'], permission: 'ai:kb:view' } },
+      { path: 'ai/kb/reviews', name: 'ai-kb-reviews', component: () => import('@/views/ai/KbReviewView.vue'), meta: { title: '知识库审阅', icon: 'View', roles: ['admin'], permission: 'ai:kb:admin' } },
   { path: 'ai/config', name: 'ai-config', component: () => import('@/views/placeholder/PlaceholderView.vue'), meta: { title: 'AI 服务配置', icon: 'MagicStick', roles: ['admin'], placeholder: 'AI 服务配置（二期）', permission: 'ai:config:manage' } }
     ]
   },
@@ -185,6 +186,7 @@ export const menuGroups: MenuGroup[] = [
       { path: '/ai/usage', title: 'AI 用量', icon: 'DataLine', permission: 'ai:usage:view' },
       { path: '/ai/audit', title: 'AI 审计', icon: 'DocumentChecked', permission: 'ai:chat:audit' },
       { path: '/ai/kb', title: 'AI 知识库', icon: 'Collection', permission: 'ai:kb:view' },
+      { path: '/ai/kb/reviews', title: '知识库审阅', icon: 'View', permission: 'ai:kb:admin' },
   { path: '/ai/config', title: 'AI 服务配置', icon: 'Setting', permission: 'ai:config:manage' }
     ]
   },

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { kbDocApi } from '@/api'
 import type {
@@ -17,6 +18,8 @@ import type {
  * 页面刻意只有两处"写"：上传原文（产生新版本）与块级修订（改这一版的结构与文字）。
  * 没有"整篇保存"——正文的每一次改动都要留下 reason，审计才读得懂谁把哪句改成了什么。
  */
+
+const route = useRoute()
 
 const CATEGORY_TEXT: Record<string, string> = { MEDICAL: '医学知识', PRODUCT: '产品说明书' }
 const RISK_TEXT: Record<string, string> = { L1: 'L1 低', L2: 'L2 中', L3: 'L3 高' }
@@ -335,7 +338,16 @@ function onPageChange(page: number) {
   loadList()
 }
 
-onMounted(loadList)
+onMounted(async () => {
+  await loadList()
+  // 深链：审阅队列点「看块」会带 ?docId=&docVersion= 过来，直接打开那一版
+  const queryDocId = Number(route.query.docId)
+  if (!queryDocId) return
+  const queryVersion = Number(route.query.docVersion)
+  drawerOpen.value = true
+  activeVersion.value = queryVersion > 0 ? queryVersion : null
+  await reloadDetail(queryDocId)
+})
 </script>
 
 <template>

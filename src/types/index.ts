@@ -1173,3 +1173,24 @@ export interface KbUploadCredential {
   uploadUrl: string
   expireIn: number
 }
+
+/** 待审队列的一行（后端已 JOIN 出文档编码、标题与提交人昵称）。 */
+export interface KbPendingReviewRow {
+  docId: number
+  docVersion: number
+  docCode: string
+  title: string
+  riskLevel: string
+  fileType: string | null
+  chunkCount: number | null
+  submittedBy: number | null
+  submittedByName: string | null
+  submittedAt: string | null
+}
+
+export interface KbReviewQueue {
+  pageNum: number
+  pageSize: number
+  total: number
+  records: KbPendingReviewRow[]
+}
