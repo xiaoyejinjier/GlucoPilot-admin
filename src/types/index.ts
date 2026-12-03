@@ -1036,12 +1036,16 @@ export interface LocalizationAuditRow {
 /* ============================ 知识库（管理端闭环） ============================ */
 
 /** 知识库文档行（GET /admin/v1/ai/kb/docs）。 */
+export type KbAudience = 'USER' | 'DOCTOR' | 'BOTH'
+
 export interface KbDocRow {
   id: number
   docCode: string
   category: string
   title: string
   riskLevel: string
+  /** 受众：USER 只进用户对话检索 / DOCTOR 只进医生侧 / BOTH 两侧都用。文档级，不随版本变。 */
+  audience: KbAudience
   priority: number
   latestVersion: number | null
   latestState: string | null

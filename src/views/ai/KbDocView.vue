@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { kbDocApi } from '@/api'
 import type {
+  KbAudience,
   KbBlockOp,
   KbBlockView,
   KbChunkPreview,
@@ -23,6 +24,13 @@ const route = useRoute()
 
 const CATEGORY_TEXT: Record<string, string> = { MEDICAL: '医学知识', PRODUCT: '产品说明书' }
 const RISK_TEXT: Record<string, string> = { L1: 'L1 低', L2: 'L2 中', L3: 'L3 高' }
+const AUDIENCE_TEXT: Record<string, string> = { USER: '给用户', DOCTOR: '给医生', BOTH: '两者' }
+const AUDIENCE_TAG: Record<string, string> = { USER: 'primary', DOCTOR: 'warning', BOTH: 'success' }
+const AUDIENCE_HINT: Record<string, string> = {
+  USER: '只进用户对话检索（默认）',
+  DOCTOR: '只进医生侧检索：原文含证据等级与研究方法，直接给患者看会被误读',
+  BOTH: '两侧都能检索到'
+}
 const STATE_TEXT: Record<string, string> = {
   DRAFT: '草稿',
   IN_REVIEW: '待审阅',
@@ -47,7 +55,7 @@ const BLOCK_TEXT: Record<string, string> = {
 const loading = ref(false)
 const rows = ref<KbDocRow[]>([])
 const total = ref(0)
-const query = reactive({ category: '', riskLevel: '', reviewState: '', keyword: '', pageNum: 1, pageSize: 20 })
+const query = reactive({ category: '', riskLevel: '', reviewState: '', audience: '', keyword: '', pageNum: 1, pageSize: 20 })
 
 const drawerOpen = ref(false)
 const detail = ref<{ doc: KbDocRow; remark: string | null; versions: KbDocVersionRow[] } | null>(null)
@@ -63,7 +71,7 @@ const uploading = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 
 const createVisible = ref(false)
-const createForm = reactive({ docCode: '', category: 'MEDICAL', title: '', riskLevel: 'L1', priority: 10, remark: '' })
+const createForm = reactive({ docCode: '', category: 'MEDICAL', title: '', riskLevel: 'L1', audience: 'USER' as KbAudience, priority: 10, remark: '' })
 
 const editVisible = ref(false)
 const editForm = reactive({ blockIndex: -1, text: '', level: 0, splitAt: 0, reason: '', confirmLargeChange: false })
@@ -283,6 +291,38 @@ async function submitForReview() {
   }
 }
 
+const audienceVisible = ref(false)
+const audienceForm = reactive({ audience: 'USER' as KbAudience, reason: '' })
+
+function openAudience() {
+  if (!detail.value) return
+  audienceForm.audience = detail.value.doc.audience
+  audienceForm.reason = ''
+  audienceVisible.value = true
+}
+
+async function changeAudience() {
+  const docId = detail.value?.doc.id
+  if (!docId) return
+  if (audienceForm.reason.trim().length < 4) {
+    ElMessage.warning('请写清改受众的理由（≥4 字），这句话会进审计')
+    return
+  }
+  if (audienceForm.audience === detail.value?.doc.audience) {
+    audienceVisible.value = false
+    return
+  }
+  try {
+    await kbDocApi.changeAudience(docId, { audience: audienceForm.audience, reason: audienceForm.reason.trim() })
+    audienceVisible.value = false
+    // 受众不进向量库，过滤发生在检索回源的 SQL 上，所以改完立刻生效、不用重新索引
+    ElMessage.success('已改受众，检索面立即生效（不需要重新索引）')
+    await reloadDetail(docId)
+    await loadList()
+  } catch (error) {
+    ElMessage.error(`改受众失败：${(error as Error).message}`)
+  }
+}
 async function archiveVersion() {
   const docId = detail.value?.doc.id
   if (!docId || !activeVersion.value) return
@@ -312,12 +352,14 @@ async function createDoc() {
       category: createForm.category,
       title: createForm.title.trim(),
       riskLevel: createForm.riskLevel,
+      audience: createForm.audience,
       priority: createForm.priority,
       remark: createForm.remark || undefined
     })
     createVisible.value = false
     createForm.docCode = ''
     createForm.title = ''
+    createForm.audience = 'USER'
     createForm.remark = ''
     await loadList()
     ElMessage.success('已建文档，接着上传原文')
@@ -377,6 +419,11 @@ onMounted(async () => {
           <el-option label="已发布" value="PUBLISHED" />
           <el-option label="已下架" value="ARCHIVED" />
         </el-select>
+        <el-select v-model="query.audience" placeholder="全部受众" clearable style="width: 130px">
+          <el-option label="给用户" value="USER" />
+          <el-option label="给医生" value="DOCTOR" />
+          <el-option label="两者" value="BOTH" />
+        </el-select>
         <el-input v-model="query.keyword" placeholder="搜索编码或标题" clearable style="width: 220px" @keyup.enter="loadList" />
         <el-button type="primary" @click="loadList">搜索</el-button>
         <el-button @click="resetQuery">重置</el-button>
@@ -393,6 +440,13 @@ onMounted(async () => {
         </el-table-column>
         <el-table-column label="风险" width="80">
           <template #default="{ row }">{{ RISK_TEXT[row.riskLevel] || row.riskLevel }}</template>
+        </el-table-column>
+        <el-table-column label="受众" width="90">
+          <template #default="{ row }">
+            <el-tag :type="AUDIENCE_TAG[row.audience] || 'info'" size="small">
+              {{ AUDIENCE_TEXT[row.audience] || row.audience }}
+            </el-tag>
+          </template>
         </el-table-column>
         <el-table-column label="最新状态" width="100">
           <template #default="{ row }">
@@ -429,6 +483,13 @@ onMounted(async () => {
           <div class="doc-meta text-muted">
             {{ detail.doc.docCode }} · {{ CATEGORY_TEXT[detail.doc.category] || detail.doc.category }} ·
             {{ RISK_TEXT[detail.doc.riskLevel] || detail.doc.riskLevel }}
+          </div>
+          <div class="doc-audience">
+            <el-tag :type="AUDIENCE_TAG[detail.doc.audience] || 'info'" size="small">
+              {{ AUDIENCE_TEXT[detail.doc.audience] || detail.doc.audience }}
+            </el-tag>
+            <span class="text-muted">{{ AUDIENCE_HINT[detail.doc.audience] }}</span>
+            <el-button link type="primary" @click="openAudience">改受众</el-button>
           </div>
           <div v-if="detail.remark" class="text-muted doc-remark">备注：{{ detail.remark }}</div>
         </div>
@@ -555,6 +616,13 @@ onMounted(async () => {
             <el-option label="L3 高（含剂量、禁忌）" value="L3" />
           </el-select>
         </el-form-item>
+        <el-form-item label="受众">
+          <el-select v-model="createForm.audience" style="width: 100%">
+            <el-option label="给用户（只进用户对话检索）" value="USER" />
+            <el-option label="给医生（只进医生侧检索）" value="DOCTOR" />
+            <el-option label="两者" value="BOTH" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="优先级">
           <el-input-number v-model="createForm.priority" :min="1" :max="99" />
         </el-form-item>
@@ -568,6 +636,36 @@ onMounted(async () => {
       </template>
     </el-dialog>
 
+    <el-dialog v-model="audienceVisible" title="改受众" width="480px">
+      <el-alert
+        class="audience-tip"
+        type="info"
+        :closable="false"
+        title="受众只决定「能不能被检索到」：不进向量库，改完立即生效，不需要重新索引。"
+        description="改成「给医生」后，用户对话里立刻查不到这一篇（含已缓存的向量行，因为过滤在回源 SQL 上）。"
+      />
+      <el-form label-width="70px" class="audience-form">
+        <el-form-item label="受众">
+          <el-select v-model="audienceForm.audience" style="width: 100%">
+            <el-option label="给用户（只进用户对话检索）" value="USER" />
+            <el-option label="给医生（只进医生侧检索）" value="DOCTOR" />
+            <el-option label="两者" value="BOTH" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="理由" required>
+          <el-input
+            v-model="audienceForm.reason"
+            type="textarea"
+            :rows="2"
+            placeholder="≥4 字，例如：原文含 A 级证据与研究方法，不宜直接给患者看"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="audienceVisible = false">取消</el-button>
+        <el-button type="primary" @click="changeAudience">确认修改</el-button>
+      </template>
+    </el-dialog>
     <el-dialog v-model="editVisible" :title="`块级修订 · #${editForm.blockIndex}`" width="640px">
       <el-form label-width="90px">
         <el-form-item v-if="editOp === 'UPDATE_TEXT'" label="正文">
@@ -633,7 +731,22 @@ onMounted(async () => {
   font-size: 13px;
   margin-top: 4px;
 }
-.doc-remark {
+.doc-audience {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.doc-audience .el-button {
+  margin-left: 4px;
+}
+.audience-tip {
+  margin-bottom: 12px;
+}
+.audience-form {
+  margin-top: 4px;
+}.doc-remark {
   font-size: 13px;
   margin-top: 4px;
 }

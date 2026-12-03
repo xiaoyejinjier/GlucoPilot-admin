@@ -5,7 +5,7 @@ import type {
   AiPromptTemplateSavePayload, AiSceneListData, AiSceneListResult, AiSceneModelOption, AiSceneRow,
   AiSceneSavePayload, AiUsageReport, AiChatSessionRow, AiChatMessageRow, AiChatMessageDetail,
   AiChatContextView, AiAuditToolCallRow,
-  KbDocPage, KbDocDetail, KbDocVersionRow, KbParsePreview, KbChunkPreview, KbEditResult, KbUploadCredential, KbBlockOp,
+  KbAudience, KbDocRow, KbDocPage, KbDocDetail, KbDocVersionRow, KbParsePreview, KbChunkPreview, KbEditResult, KbUploadCredential, KbBlockOp,
   KbReviewQueue,
   AiAuditMemoryRow, AiAuditSummaryRow, AiAuditOcrTaskRow,
 ModerationHitAuditRow, LocalizationAuditRow,
@@ -1308,6 +1308,7 @@ export const kbDocApi = {
     category?: string
     riskLevel?: string
     reviewState?: string
+    audience?: string
     keyword?: string
     pageNum?: number
     pageSize?: number
@@ -1317,6 +1318,7 @@ export const kbDocApi = {
       category: params.category,
       riskLevel: params.riskLevel,
       reviewState: params.reviewState,
+      audience: params.audience,
       keyword: params.keyword,
       pageNum: params.pageNum ?? 1,
       pageSize: params.pageSize ?? 20
@@ -1330,6 +1332,7 @@ export const kbDocApi = {
     category: string
     title: string
     riskLevel: string
+    audience?: string
     priority?: number
     remark?: string
   }) {
@@ -1337,6 +1340,14 @@ export const kbDocApi = {
     return post<number>('/admin/v1/ai/kb/docs', payload)
   },
 
+  /**
+   * 改受众：文档级治理动作，后端要 ≥4 字理由并写审计。
+   * 受众不进向量库，过滤在检索回源的 SQL 上，所以改完立即生效、不需要重新索引。
+   */
+  async changeAudience(docId: number, payload: { audience: KbAudience; reason: string }) {
+    requireRemote()
+    return post<KbDocRow>(`/admin/v1/ai/kb/docs/${docId}/audience`, payload)
+  },
   async detail(docId: number) {
     requireRemote()
     return get<KbDocDetail>(`/admin/v1/ai/kb/docs/${docId}`)
