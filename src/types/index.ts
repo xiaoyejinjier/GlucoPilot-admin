@@ -1198,3 +1198,24 @@ export interface KbReviewQueue {
   total: number
   records: KbPendingReviewRow[]
 }
+
+/** 医生门户检索回来的一条证据（不含完整正文，正文 ≤400 字给预览）。 */
+export interface KbPassageView {
+  docId: number
+  docVersion: number
+  chunkId: number
+  title: string
+  category: string
+  headingPath: string | null
+  text: string
+  score: number
+  truncated: boolean
+}
+
+export interface KbRetrieveResultView {
+  passages: KbPassageView[]
+  lexicalHits: number
+  vectorHits: number
+  degraded: boolean
+  note: string | null
+}

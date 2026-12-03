@@ -5,7 +5,7 @@ import type {
   AiPromptTemplateSavePayload, AiSceneListData, AiSceneListResult, AiSceneModelOption, AiSceneRow,
   AiSceneSavePayload, AiUsageReport, AiChatSessionRow, AiChatMessageRow, AiChatMessageDetail,
   AiChatContextView, AiAuditToolCallRow,
-  KbAudience, KbDocRow, KbDocPage, KbDocDetail, KbDocVersionRow, KbParsePreview, KbChunkPreview, KbEditResult, KbUploadCredential, KbBlockOp,
+  KbAudience, KbDocRow, KbRetrieveResultView, KbDocPage, KbDocDetail, KbDocVersionRow, KbParsePreview, KbChunkPreview, KbEditResult, KbUploadCredential, KbBlockOp,
   KbReviewQueue,
   AiAuditMemoryRow, AiAuditSummaryRow, AiAuditOcrTaskRow,
 ModerationHitAuditRow, LocalizationAuditRow,
@@ -1418,5 +1418,22 @@ export const kbDocApi = {
       docVersion: Number(row.docVersion)
     }))
     return { records, total: pageTotal(data?.total) }
+  }
+}
+
+/**
+ * 医生门户的知识库检索：库 B（audience 为 DOCTOR/BOTH）的消费者。
+ *
+ * 受众由后端按入口写死（DOCTOR+BOTH），前端不传——否则迟早有人把 DOCTOR 文档漏进患者对话。
+ */
+export const doctorKbApi = {
+  async search(params: { query: string; category?: string; limit?: number }) {
+    requireRemote()
+    const qs = queryString({
+      query: params.query,
+      category: params.category,
+      limit: params.limit ?? 5
+    })
+    return get<KbRetrieveResultView>(`/admin/v1/doctor/kb/search?${qs}`)
   }
 }

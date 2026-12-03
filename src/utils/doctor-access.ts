@@ -2,7 +2,8 @@ export interface AccessAccount { role: string; permissions?: string[]; menuPaths
 export const doctorPages: Record<string, string> = {
   '/doctor-management/workbench': 'doctor:workbench:view',
   '/doctor-management/consultations': 'doctor:consultation:manage',
-  '/doctor-management/income': 'doctor:income:view'
+  '/doctor-management/income': 'doctor:income:view',
+  '/doctor-management/knowledge': 'ai:kb:view'
 }
 export function doctorPageAllowed(account: AccessAccount | null, path: string): boolean {
   return !!account && account.role === 'doctor' && !!doctorPages[path]
