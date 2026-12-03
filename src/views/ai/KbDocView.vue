@@ -3,6 +3,8 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { kbDocApi } from '@/api'
+import { putFileWithProgress } from '@/api/cms-media'
+import type { UploadError } from '@/api/cms-media'
 import type {
   KbAudience,
   KbBlockOp,
@@ -68,6 +70,11 @@ const chunks = ref<KbChunkPreview | null>(null)
 const chunkLoading = ref(false)
 
 const uploading = ref(false)
+
+// 上传的四段状态：上传（0~100%）→ 校验（服务端算 sha256 去重）→ 解析（生成块）→ 完成
+const uploadStage = ref<UploadStage>('idle')
+const uploadPercent = ref(0)
+const uploadError = ref<{ text: string; hint: string; retryable: boolean } | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 
 const createVisible = ref(false)
@@ -86,6 +93,12 @@ const canEdit = computed(() =>
 )
 
 const canSubmit = computed(() => !!currentVersion.value && currentVersion.value.reviewState === 'DRAFT' && currentVersion.value.parsed)
+
+// 只有「所有版本都还是草稿」的文档能删：一旦有版本进过审阅，删掉就等于抹掉审阅痕迹
+const canDeleteDraft = computed(() => {
+  const versions = detail.value?.versions || []
+  return versions.length > 0 && versions.every((item) => item.reviewState === 'DRAFT')
+})
 
 async function loadList() {
   loading.value = true
@@ -222,36 +235,164 @@ async function submitEdit() {
   }
 }
 
+type UploadStage = 'idle' | 'uploading' | 'verifying' | 'parsing' | 'done'
+
+const UPLOAD_STAGE_LABEL: Record<UploadStage, string> = {
+  idle: '',
+  uploading: '正在上传文件',
+  verifying: '正在校验文件（服务端计算 sha256 去重）',
+  parsing: '正在解析，生成块结构',
+  done: '已完成'
+}
+
+const UPLOAD_TIMEOUT_MS = 120_000
+
+function formatBytes(bytes: number): string {
+  if (!bytes || bytes < 0) return '未知'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+/**
+ * 把直传失败翻译成「哪一步、为什么、怎么办」。
+ *
+ * <p>服务端已经区分了三种失败（410 凭证失效 / 422 字节数不符 / 500 存储故障），这里再加两类前端侧成因
+ * （网络中断、登录失效）。区分它们的意义：410 与网络中断重试就行，422 必须让用户重新选文件，
+ * 401/403 重试多少次都不会成功。</p>
+ */
+function explainUploadFailure(error: unknown): { text: string; hint: string; retryable: boolean } {
+  const failure = error as UploadError
+  let body: { message?: string; declared?: number; actual?: number } = {}
+  try {
+    body = failure.body ? JSON.parse(failure.body) : {}
+  } catch {
+    body = {}
+  }
+  if (failure.status === 410) {
+    return { text: '上传凭证已过期', hint: '正在自动重新申请凭证重传；如果仍然失败，请刷新页面后再试', retryable: true }
+  }
+  if (failure.status === 422) {
+    const detail =
+      body.declared && body.actual
+        ? `（声明 ${formatBytes(body.declared)}，实际 ${formatBytes(body.actual)}）`
+        : ''
+    return {
+      text: `文件大小与凭证不一致${detail}`,
+      hint: '文件在选中之后可能被改动过，请重新选择文件再上传',
+      retryable: true
+    }
+  }
+  if (failure.status === 500) {
+    return { text: body.message || '存储写入失败', hint: '这是存储侧的临时故障，稍后重试通常就能成功', retryable: true }
+  }
+  if (failure.status === 401 || failure.status === 403) {
+    return { text: '登录状态已失效', hint: '请重新登录后再上传（重试不会成功）', retryable: false }
+  }
+  if (!failure.status) {
+    return {
+      text: failure.message || '上传中断',
+      hint: '单次直传无法续传，网络闪断就是整份重传；换个网络或稍后再试',
+      retryable: true
+    }
+  }
+  return { text: body.message || failure.message || '上传失败', hint: '可重试；反复失败请把浏览器控制台报错发给开发', retryable: true }
+}
+
 async function uploadVersion(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   const docId = detail.value?.doc.id
   if (!file || !docId) return
   uploading.value = true
+  uploadError.value = null
+  uploadPercent.value = 0
+  uploadStage.value = 'uploading'
   try {
-    const credential = await kbDocApi.uploadCredential(docId, file.name, file.size)
-    // 直传接口只接受 octet-stream（服务端按 storageKey 决定真实类型，不看 Content-Type）
-    const response = await fetch(credential.uploadUrl, {
-      method: 'PUT',
-      body: file,
-      headers: { 'Content-Type': 'application/octet-stream' }
-    })
-    if (!response.ok) throw new Error(`直传失败（HTTP ${response.status}）`)
-    const version = await kbDocApi.createVersion(docId, {
-      storageKey: credential.storageKey,
-      fileName: file.name,
-      appVersionLabel: createForm.remark || undefined
-    })
-    ElMessage.success(`已建版本 v${version.docVersion}（${version.reviewState}）`)
-    activeVersion.value = version.docVersion
-    await reloadDetail(docId)
+    // 凭证是一次性的（服务端 remove 后校验），410 时重新取一张即可，不必让用户手动重来
+    for (let attempt = 0; ; attempt += 1) {
+      const credential = await kbDocApi.uploadCredential(docId, file.name, file.size)
+      try {
+        await putFileWithProgress(credential.uploadUrl, file, UPLOAD_TIMEOUT_MS, (percent) => {
+          uploadPercent.value = percent
+        })
+        uploadStage.value = 'verifying'
+        const version = await kbDocApi.createVersion(docId, {
+          storageKey: credential.storageKey,
+          fileName: file.name
+        })
+        uploadStage.value = 'parsing'
+        await kbDocApi.parse(docId, version.docVersion)
+        uploadStage.value = 'done'
+        ElMessage.success(`已建版本 v${version.docVersion}，解析完成`)
+        activeVersion.value = version.docVersion
+        await reloadDetail(docId)
+        workTab.value = 'parse'
+        await loadPreview()
+        return
+      } catch (error) {
+        const status = (error as UploadError).status
+        const credentialGone = status === 410 || status === 400
+        if (attempt === 0 && credentialGone) {
+          uploadStage.value = 'uploading'
+          uploadPercent.value = 0
+          continue
+        }
+        throw error
+      }
+    }
   } catch (error) {
-    ElMessage.error(`上传失败：${(error as Error).message}`)
+    uploadStage.value = 'idle'
+    uploadError.value = explainUploadFailure(error)
+    ElMessage.error(`上传失败：${uploadError.value.text}`)
   } finally {
     uploading.value = false
     input.value = ''
   }
 }
+
+/** 列表行上的删除：只有草稿文档才有这个按钮，服务端还会二次校验（有 IN_REVIEW/PUBLISHED 版本回 409）。 */
+async function deleteRow(row: KbDocRow) {
+  try {
+    await ElMessageBox.confirm(
+      `删除文档「${row.title}」？编码会释放，可以重新使用；删掉后无法恢复。`,
+      '删除草稿',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  try {
+    await kbDocApi.deleteDraft(row.id)
+    ElMessage.success('已删除')
+    await loadList()
+  } catch (error) {
+    ElMessage.error((error as Error).message || '删除失败')
+  }
+}
+async function deleteDraft() {
+  const doc = detail.value?.doc
+  if (!doc) return
+  try {
+    await ElMessageBox.confirm(
+      `删除文档「${doc.title}」？只有还没有提交审阅的内容可以删除；删除后编码会释放，可以重新使用。`,
+      '删除草稿',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  try {
+    await kbDocApi.deleteDraft(doc.id)
+    ElMessage.success('已删除')
+    drawerOpen.value = false
+    await loadList()
+  } catch (error) {
+    // 服务端在有 IN_REVIEW / PUBLISHED 版本时回 409，这里直接把它的话术透出去
+    ElMessage.error((error as Error).message || '删除失败')
+  }
+}
+
 
 async function submitReview(approve: boolean) {
   const docId = detail.value?.doc.id
@@ -459,9 +600,10 @@ onMounted(async () => {
         <el-table-column prop="latestVersion" label="版本" width="70" />
         <el-table-column prop="chunkCount" label="切片" width="70" />
         <el-table-column prop="updatedAt" label="更新时间" width="170" />
-        <el-table-column label="操作" width="90" fixed="right">
+        <el-table-column label="操作" width="120" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDoc(row)">打开</el-button>
+            <el-button v-if="row.latestReviewState === 'DRAFT'" link type="danger" @click="deleteRow(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -510,6 +652,31 @@ onMounted(async () => {
           <el-button v-if="currentVersion?.reviewState === 'IN_REVIEW'" type="warning" plain @click="submitReview(false)">驳回</el-button>
           <el-button v-if="currentVersion?.reviewState === 'PUBLISHED'" type="danger" plain @click="archiveVersion">下架</el-button>
           <el-button v-if="canEdit" type="primary" @click="runParse" :loading="previewLoading">重新解析</el-button>
+          <el-button v-if="canDeleteDraft" type="danger" plain @click="deleteDraft">删除草稿</el-button>
+        </div>
+
+        <!-- 四段状态：单次 PUT ≤30MB（典型 1~5MB），进度条只跑 1~2 秒，所以要把「校验/解析」也显示出来，
+             否则用户会以为卡住了。失败时把「哪一步、为什么、怎么办」写在按钮下方。 -->
+        <div v-if="uploading || uploadError" class="upload-state">
+          <el-progress
+            v-if="uploading"
+            :percentage="uploadPercent"
+            :stroke-width="10"
+            :status="uploadPercent === 100 ? 'success' : undefined"
+          />
+          <div v-if="uploading" class="upload-stage text-muted">
+            <span>{{ UPLOAD_STAGE_LABEL[uploadStage] }}</span>
+            <span v-if="uploadStage === 'uploading'">{{ uploadPercent }}%</span>
+            <span v-else-if="uploadStage === 'verifying'">已传输完成，服务端正在核对字节数与内容指纹</span>
+            <span v-else-if="uploadStage === 'parsing'">解析 30MB 以内的 PDF 通常 1~3 秒</span>
+          </div>
+          <el-alert
+            v-if="uploadError && !uploading"
+            type="error"
+            :closable="false"
+            :title="uploadError.text"
+            :description="uploadError.hint"
+          />
         </div>
 
         <el-alert
@@ -746,7 +913,23 @@ onMounted(async () => {
 }
 .audience-form {
   margin-top: 4px;
-}.doc-remark {
+}.upload-state {
+  margin: 4px 0 12px;
+}
+
+.upload-stage {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.upload-state .el-alert {
+  margin-top: 4px;
+}
+
+.doc-remark {
   font-size: 13px;
   margin-top: 4px;
 }

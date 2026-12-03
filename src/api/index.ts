@@ -1369,6 +1369,17 @@ export const kbDocApi = {
     return post<KbParsePreview>(`/admin/v1/ai/kb/docs/${docId}/versions/${docVersion}/parse`)
   },
 
+  /**
+   * 删除文档（只允许「还没提交审阅」的文档）。
+   *
+   * <p>服务端窄条件：存在 IN_REVIEW / PUBLISHED 版本时回 409；删除是软删 + 释放编码
+   * （编码改成 `原编码#文档ID`），所以同一编码可以重新使用。</p>
+   */
+  async deleteDraft(docId: number) {
+    requireRemote()
+    return del<void>(`/admin/v1/ai/kb/docs/${docId}`)
+  },
+
   async preview(docId: number, docVersion: number, params: { offset?: number; limit?: number; q?: string } = {}) {
     requireRemote()
     const qs = queryString({ offset: params.offset ?? 0, limit: params.limit ?? 50, q: params.q })
