@@ -370,11 +370,22 @@ const SHARD_TEXT: Record<string, string> = {
   history_messages: '历史消息'
 }
 
-const TYPE_TEXT_SHARD: Record<number, string> = { 1: '系统提示', 3: '历史摘要', 5: '工具结果', 6: '其他' }
+const TYPE_TEXT_SHARD: Record<number, string> = {
+  1: '系统提示',
+  3: '历史摘要',
+  5: '工具结果',
+  6: '其他',
+  8: '知识库片段'
+}
+
+/** 键形如 kb_passage:77（77 = kb_query_log.id），一次检索一片。 */
+const KB_PASSAGE_PREFIX = 'kb_passage:'
 
 function shardLabel(shard: AiChatContextShard): string {
-  if (shard.contextKey && SHARD_TEXT[shard.contextKey]) return SHARD_TEXT[shard.contextKey]
-  if (shard.contextKey) return shard.contextKey
+  const key = shard.contextKey ?? ''
+  if (key && SHARD_TEXT[key]) return SHARD_TEXT[key]
+  if (key.startsWith(KB_PASSAGE_PREFIX)) return `知识库片段 #${key.slice(KB_PASSAGE_PREFIX.length)}`
+  if (key) return key
   const type = shard.contextType
   return type != null && TYPE_TEXT_SHARD[type] ? TYPE_TEXT_SHARD[type] : '分片'
 }
@@ -582,6 +593,10 @@ function fullText(detail: AiChatMessageDetail): string {
 }
 .seg-6 {
   background: #909399;
+}
+/* type 8 = 知识库片段（V121）：用主色偏紫，与「工具结果」的绿区分开 */
+.seg-8 {
+  background: #7a5af8;
 }
 .seg-0 {
   background: #c8c9cc;
