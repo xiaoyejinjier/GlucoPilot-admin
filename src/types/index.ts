@@ -1199,6 +1199,23 @@ export interface KbReviewQueue {
   records: KbPendingReviewRow[]
 }
 
+/** 一条索引任务（页面上只给"要不要点重试"需要的字段，运维内部字段不返回）。 */
+export interface KbIndexTaskRow {
+  taskId: number
+  docVersion: number
+  /** INDEX（发布触发）/ REINDEX（手工重建） */
+  taskType: string
+  /** PENDING / RUNNING / SUCCESS / FAILED / CANCELLED */
+  status: string
+  attempt: number | null
+  maxAttempt: number | null
+  errorCode: string | null
+  errorMsg: string | null
+  startedAt: string | null
+  finishedAt: string | null
+  createdAt: string | null
+}
+
 /** 医生门户检索回来的一条证据（不含完整正文，正文 ≤400 字给预览）。 */
 export interface KbPassageView {
   docId: number

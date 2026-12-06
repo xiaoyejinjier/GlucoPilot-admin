@@ -6,7 +6,7 @@ import type {
   AiSceneSavePayload, AiUsageReport, AiChatSessionRow, AiChatMessageRow, AiChatMessageDetail,
   AiChatContextView, AiAuditToolCallRow,
   KbAudience, KbDocRow, KbRetrieveResultView, KbDocPage, KbDocDetail, KbDocVersionRow, KbParsePreview, KbChunkPreview, KbEditResult, KbUploadCredential, KbBlockOp,
-  KbReviewQueue,
+  KbReviewQueue, KbIndexTaskRow,
   AiAuditMemoryRow, AiAuditSummaryRow, AiAuditOcrTaskRow,
 ModerationHitAuditRow, LocalizationAuditRow,
   AccountStatus, AppUser, Banner, DashboardStats, DeviceCloudAuthStatus, DeviceItem, DevicePageResult, DeviceSyncLogItem,
@@ -1429,6 +1429,28 @@ export const kbDocApi = {
       docVersion: Number(row.docVersion)
     }))
     return { records, total: pageTotal(data?.total) }
+  },
+
+  /**
+   * 某篇文档的索引任务历史（新的在前）。
+   *
+   * <p>只给排障用：运营看到"上次失败在 EMBED_RATE_LIMIT"才知道该等一会儿还是找人。</p>
+   */
+  async indexTasks(docId: number, limit = 20) {
+    requireRemote()
+    const rows = await get<KbIndexTaskRow[]>(`/admin/v1/ai/kb/docs/${docId}/index-tasks?limit=${limit}`)
+    return (rows || []).map((row) => ({ ...row, taskId: Number(row.taskId), docVersion: Number(row.docVersion) }))
+  },
+
+  /**
+   * 重建已发布版本的索引：后端新建一条 REINDEX 任务并投递，返回新任务 id。
+   *
+   * <p>不重置旧任务行——历史失败原因是排查依据，覆盖掉就再也答不出"上次为什么没进去"。</p>
+   */
+  async reindex(docId: number, docVersion: number) {
+    requireRemote()
+    const taskId = await post<number>(`/admin/v1/ai/kb/docs/${docId}/versions/${docVersion}/reindex`)
+    return Number(taskId)
   }
 }
 

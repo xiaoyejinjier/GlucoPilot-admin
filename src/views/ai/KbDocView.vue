@@ -12,6 +12,7 @@ import type {
   KbChunkPreview,
   KbDocRow,
   KbDocVersionRow,
+  KbIndexTaskRow,
   KbParsePreview
 } from '@/types'
 
@@ -193,6 +194,75 @@ async function loadChunks() {
 
 function onTabChange(name: string | number) {
   if (name === 'chunk') loadChunks()
+  if (name === 'index') loadIndexTasks()
+}
+
+// ------------------------------------------------------------------ 索引任务（T1）
+
+const indexTasks = ref<KbIndexTaskRow[]>([])
+const indexLoading = ref(false)
+const reindexing = ref(false)
+
+const canReindex = computed(
+  () => !!activeVersion.value && currentVersion.value?.reviewState === 'PUBLISHED',
+)
+
+const INDEX_STATUS_LABEL: Record<string, string> = {
+  PENDING: '排队中',
+  RUNNING: '进行中',
+  SUCCESS: '成功',
+  FAILED: '失败',
+  CANCELLED: '已取消',
+}
+
+function statusLabel(status: string) {
+  return INDEX_STATUS_LABEL[status] ?? status
+}
+
+function statusTagType(status: string) {
+  switch (status) {
+    case 'SUCCESS':
+      return 'success'
+    case 'FAILED':
+      return 'danger'
+    case 'RUNNING':
+      return 'primary'
+    case 'CANCELLED':
+      return 'info'
+    default:
+      return 'warning'
+  }
+}
+
+async function loadIndexTasks() {
+  const docId = detail.value?.doc.id
+  if (!docId) return
+  indexLoading.value = true
+  try {
+    indexTasks.value = await kbDocApi.indexTasks(docId, 20)
+  } catch (error) {
+    indexTasks.value = []
+    ElMessage.warning(`索引任务不可用：${(error as Error).message}`)
+  } finally {
+    indexLoading.value = false
+  }
+}
+
+async function reindex() {
+  const docId = detail.value?.doc.id
+  const version = activeVersion.value
+  if (!docId || !version) return
+  reindexing.value = true
+  try {
+    const taskId = await kbDocApi.reindex(docId, version)
+    ElMessage.success(`已排入索引队列（任务 #${taskId}），稍后刷新查看结果`)
+    // 立即刷新一次拿到 PENDING 行，让运营看到"确实排上了"
+    await loadIndexTasks()
+  } catch (error) {
+    ElMessage.error(`重建索引失败：${(error as Error).message}`)
+  } finally {
+    reindexing.value = false
+  }
 }
 
 function startEdit(block: KbBlockView, op: NonNullable<typeof editOp.value>) {
@@ -757,6 +827,48 @@ onMounted(async () => {
               <el-table-column prop="preview" label="正文预览" min-width="380" show-overflow-tooltip />
             </el-table>
             <el-empty v-else description="切一下看看检索单元长什么样（点开这个页签会自动算）" />
+          </el-tab-pane>
+
+          <el-tab-pane name="index" label="索引">
+            <div class="parse-head">
+              <span>共 <b>{{ indexTasks.length }}</b> 条任务</span>
+              <span v-if="!canReindex" class="muted">只有已发布的版本可以重建索引</span>
+              <el-button v-if="canReindex" size="small" :loading="reindexing" @click="reindex">
+                重新索引
+              </el-button>
+              <el-button size="small" text @click="loadIndexTasks">刷新</el-button>
+            </div>
+            <el-table :data="indexTasks" v-loading="indexLoading" size="small">
+              <el-table-column prop="taskId" label="# " width="70" />
+              <el-table-column label="类型" width="90">
+                <template #default="{ row }">
+                  <el-tag size="small" :type="row.taskType === 'REINDEX' ? 'warning' : 'info'">
+                    {{ row.taskType === 'REINDEX' ? '手工重建' : '发布触发' }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column prop="docVersion" label="版本" width="70" />
+              <el-table-column label="状态" width="100">
+                <template #default="{ row }">
+                  <el-tag size="small" :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="尝试" width="80">
+                <template #default="{ row }">{{ row.attempt }} / {{ row.maxAttempt }}</template>
+              </el-table-column>
+              <el-table-column label="错误" min-width="260">
+                <template #default="{ row }">
+                  <span v-if="row.errorCode" class="warn">{{ row.errorCode }}</span>
+                  <span v-if="row.errorMsg" class="muted"> · {{ row.errorMsg }}</span>
+                  <span v-if="!row.errorCode" class="muted">—</span>
+                </template>
+              </el-table-column>
+              <el-table-column prop="createdAt" label="创建" width="170" />
+              <el-table-column prop="finishedAt" label="结束" width="170" />
+            </el-table>
+            <div class="parse-tip">
+              失败可重试；每次重试都新建一行，历史保留 30 天（成功/取消）以便回溯"上次为什么没进去"。
+            </div>
           </el-tab-pane>
         </el-tabs>
       </template>
