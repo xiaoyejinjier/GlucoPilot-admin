@@ -213,13 +213,14 @@
               :key="c.value"
               :value="c.value"
               :label="c.label"
-              :disabled="c.required"
+              :disabled="isCapabilityDisabled(c)"
             />
           </el-checkbox-group>
           <div class="text-muted key-tip">
             勾选这个模型能做什么，不是它属于哪个部门：含「视觉」的模型归视觉通道池，其余归文本通道池，
             两个池各自维护一个默认模型（设视觉默认不会摘掉文本默认）。
             「工具」表示支持 function calling，对话场景的技能调用依赖它。
+            「向量」表示它只做 /embeddings（知识库检索用），与对话能力互斥——向量模型不会出现在场景绑定和对话模型下拉里。
           </div>
         </el-form-item>
         <el-form-item label="模型名(endpoint)" prop="modelEndpoint">
@@ -383,17 +384,35 @@ interface CapabilityOption {
 }
 
 const CAPABILITY_OPTIONS: CapabilityOption[] = [
-  { value: 'text', label: '文本', required: true },
+  { value: 'embed', label: '向量' },
+  { value: 'text', label: '文本' },
   { value: 'tool', label: '工具调用' },
   { value: 'stream', label: '流式' },
   { value: 'vision', label: '视觉' }
 ]
 
 const CAPABILITY_LABEL: Record<string, string> = {
+  embed: '向量',
   text: '文本',
   tool: '工具',
   stream: '流式',
   vision: '视觉'
+}
+
+/**
+ * 勾了「向量」就是向量模型（只做 /embeddings），与对话能力互斥。
+ *
+ * 为什么互斥而不是允许 `text,embed`：服务端 `AiModelCapability.pool()` 先判 embed，
+ * 一旦两者同时存在，这个模型会被整体归到向量池——对话侧再也选不到它，而运营看到
+ * 的勾选是"既有文本又有向量"，语义与行为不一致。与其让服务端"猜"，不如在界面上
+ * 就不给这种组合。
+ */
+const isEmbedCapability = computed(() => form.capability.includes('embed'))
+
+/** 勾了向量就禁掉其余选项；勾了任一对话题能力就禁掉向量。 */
+function isCapabilityDisabled(option: CapabilityOption): boolean {
+  if (option.value === 'embed') return form.capability.some((t) => t !== 'embed')
+  return isEmbedCapability.value
 }
 
 /** 把后端的 "text,tool,stream" 拆成表格里要渲染的标签；空值按「文本」处理。 */
@@ -505,10 +524,11 @@ const currentKeyText = computed(() => {
  * 视觉通道走 OpenAI 兼容协议，请求里根本没有这个入参（后端启动时会 WARN 提示该行是死配置）。
  */
 const thinkingEnabled = computed(
-  () => Number(form.providerCode) === 1 && !form.capability.includes('vision')
+  () => Number(form.providerCode) === 1 && !form.capability.includes('vision') && !isEmbedCapability.value
 )
 const thinkingHint = computed(() => {
   if (form.capability.includes('vision')) return '视觉模型（OpenAI 兼容协议）没有这个入参，填了也不生效'
+  if (isEmbedCapability.value) return '向量模型只有 /embeddings 入参，没有思维链开关'
   if (Number(form.providerCode) !== 1) return '仅厂商为 DeepSeek 自研时可开启'
   return '仅 DeepSeek 自研模型生效'
 })
@@ -576,7 +596,9 @@ function fillForm(row: AiModelRow) {
   form.providerCode = Number(row.providerCode) || 1
   // 能力缺失的历史行按「文本」回填（与后端"NULL 视为 text"一致）：不回填会让用户一保存就改变语义
   form.capability = capabilityTokens(row.capability).map((t) => t.value)
-  if (!form.capability.includes('text')) form.capability.unshift('text')
+  // 向量模型只有 embed：硬补 text 会把它变成 "text,embed"，服务端 pool() 会把它归到向量池，
+  // 但界面上看起来像"既能对话又能向量化"，语义说不清
+  if (!form.capability.includes('text') && !form.capability.includes('embed')) form.capability.unshift('text')
   form.apiBaseUrl = row.apiBaseUrl || ''
   form.modelEndpoint = row.modelEndpoint || ''
   form.temperature = row.temperature ?? null

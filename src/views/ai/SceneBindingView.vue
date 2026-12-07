@@ -140,48 +140,28 @@
         />
 
         <el-form ref="formRef" v-loading="saving" :model="form" :rules="rules" label-width="110px">
-          <el-form-item label="模型">
-            <el-select
-              v-model="form.modelCode"
-              class="full-select"
-              clearable
-              filterable
-              popper-class="model-select-popper"
-              placeholder="模型编码 · 名称 · 厂商　（留空 = 用该用途的默认模型）"
-            >
-              <el-option
-                v-for="m in selectableModels"
-                :key="m.code"
-                :label="modelLabel(m)"
-                :value="m.code"
-              >
-                <span class="opt-name">{{ m.name && m.name !== m.code ? m.name : m.code }}</span>
-                <span v-if="m.isDefault" class="opt-tag">默认模型</span>
-                <span class="opt-meta">
-                  名称 {{ m.name || '—' }}　编码 {{ m.code }}　厂商 {{ m.providerName || '—' }}　
-                  能力 {{ m.capabilityText || m.capability || '—' }}
-                </span>
-              </el-option>
-              <el-option
-                v-for="m in unavailableModels"
-                :key="m.code"
-                :label="modelLabel(m)"
-                :value="m.code"
-                disabled
-              >
-                <span class="opt-name">{{ m.name && m.name !== m.code ? m.name : m.code }}</span>
-                <span class="opt-tag muted">能力不匹配</span>
-                <span class="opt-meta">
-                  名称 {{ m.name || '—' }}　编码 {{ m.code }}　厂商 {{ m.providerName || '—' }}　
-                  能力 {{ m.capabilityText || m.capability || '—' }}
-                </span>
-              </el-option>
-            </el-select>
-            <div class="text-muted field-tip">
-              下拉只列<strong>能力匹配</strong>的模型（视觉场景要含 vision、文本场景要含 text），后端保存时会再校验一次；
-              搜索支持编码与名称。
-            </div>
-          </el-form-item>
+        <el-form-item label="模型编码">
+          <el-autocomplete
+            v-model="form.modelCode"
+            class="full-select"
+            clearable
+            :fetch-suggestions="suggestModels"
+            placeholder="手动输入模型编码（如 deepseek-v4-pro）；留空 = 用该用途的默认模型"
+          >
+            <template #default="{ item }">
+              <div class="suggest-row">
+                <span class="opt-name">{{ item.label }}</span>
+                <span class="opt-meta">{{ item.meta }}</span>
+              </div>
+            </template>
+          </el-autocomplete>
+          <div class="text-muted field-tip">
+            写的是<strong>模型编码</strong>（不是模型名称，也不是 endpoint）：输入时会按能力给出建议，
+            但<strong>不限制只能从列表里选</strong>——需要临时指向还没登记、或只做向量化的模型时可以直接敲。
+            保存时后端会校验：编码不存在、或能力与该场景不匹配，都会被拒绝并给出原因。
+          </div>
+          <div v-if="codeWarning" class="field-tip code-warn">{{ codeWarning }}</div>
+        </el-form-item>
 
           <el-form-item label="温度" prop="temperature">
             <el-input-number
@@ -325,17 +305,63 @@ function requiredCapability(): string {
   return editing.value?.requiresVision ? 'vision' : 'text'
 }
 
+/**
+ * 能力匹配：视觉场景要含 vision，文本场景要含 text。
+ *
+ * <p>改成手动输入编码之后它不再用来"过滤可选项"，只用来排序建议与给出预警——
+ * 拦截交给后端（编码不存在 / 能力不匹配都返回 400 并带原因），前端只提前把话说清楚。</p>
+ */
 function supportsScene(m: AiSceneModelOption): boolean {
   return (m.capability || 'text').split(',').map((t) => t.trim()).includes(requiredCapability())
 }
 
-/** 能力匹配的可选项。 */
-const selectableModels = computed(() => models.value.filter(supportsScene))
+/** 下拉建议项：`value` 会被回填进输入框（必须是编码），其余字段只用于展示。 */
+interface CodeSuggestion {
+  value: string
+  label: string
+  meta: string
+}
+
 /**
- * 能力不匹配的模型：不隐藏、而是置灰展示。
- * 直接过滤掉会让运营以为"模型没配好"；置灰带原因才能解释"为什么我配的视觉模型不在这里"。
+ * 给 el-autocomplete 的建议列表。
+ *
+ * <p>排序规则：能力匹配的排前面，其次默认模型——运营最常输的就是这两类；
+ * 只截 12 条，避免下拉把弹窗顶出屏幕（剩下的靠继续输入收窄）。</p>
  */
-const unavailableModels = computed(() => models.value.filter((m) => !supportsScene(m)))
+function suggestModels(query: string, cb: (items: CodeSuggestion[]) => void): void {
+  const q = (query || '').trim().toLowerCase()
+  const matched = models.value
+    .filter((m) => !q || (m.code || '').toLowerCase().includes(q) || (m.name || '').toLowerCase().includes(q))
+    .sort((a, b) => Number(supportsScene(b)) - Number(supportsScene(a)) || Number(b.isDefault) - Number(a.isDefault))
+    .slice(0, 12)
+  cb(
+    matched.map((m) => ({
+      value: m.code,
+      label: modelLabel(m),
+      meta: `能力 ${m.capabilityText || m.capability || '文本'}　厂商 ${m.providerName || '—'}${
+        supportsScene(m) ? '' : '　· 能力不匹配'
+      }`
+    }))
+  )
+}
+
+/**
+ * 输入编码的即时预警（不代表后端一定失败，只是把已知风险提前说）。
+ *
+ * <p>三种情况：与已登记的某行编码相同但已停用、编码不存在于模型配置、能力与场景不匹配。</p>
+ */
+const codeWarning = computed(() => {
+  const code = (form.modelCode || '').trim()
+  if (!code) return ''
+  const hit = models.value.find((m) => m.code === code)
+  if (!hit) return `「${code}」不在模型配置里：保存会被拒绝，请先在「模型配置」登记这个编码。`
+  if (!supportsScene(hit)) {
+    return `「${code}」的能力是「${hit.capabilityText || hit.capability || '文本'}」，与这个场景要求的「${
+      requiredCapability() === 'vision' ? '视觉' : '文本'
+    }」不一致：后端保存时会拒绝。`
+  }
+  return ''
+})
 
 async function load() {
   loading.value = true
@@ -469,6 +495,9 @@ async function clearOverride(row: AiSceneRow) {
 
 .inline-tip { margin-left: 10px; font-size: 12px; }
 .field-tip { font-size: 12px; line-height: 1.5; margin-top: 4px; }
+/* 输入编码的即时预警：用 warn 色而不是 error 红，因为它只是"大概率会被后端拒绝"，不是校验失败态 */
+.code-warn { color: var(--kt-warn); }
+.suggest-row { display: flex; flex-direction: column; gap: 2px; padding: 2px 0; }
 .full-select { width: 100%; }
 /* 展开的每一行：名称（+标记）一行，下面一行逐字段标出「字段名 值」 */
 .opt-name { font-weight: 600; margin-right: 6px; }

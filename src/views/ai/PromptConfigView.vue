@@ -18,23 +18,30 @@
     <div class="prompt-layout">
       <!-- 左：场景切换（场景 + 当前生效版本 + 生效来源） -->
       <aside class="kt-card scene-pane">
-        <div class="pane-title mb12">
-          场景 <span class="text-muted">（{{ scenes.length }}）</span>
+        <div class="pane-title">
+          场景 <span class="text-muted">（{{ filteredScenes.length }}/{{ scenes.length }}）</span>
         </div>
+        <el-input
+          v-model="sceneQuery"
+          class="scene-filter"
+          size="small"
+          clearable
+          placeholder="按名称 / 场景码筛选"
+        />
         <el-scrollbar class="scene-scroll">
           <div
-            v-for="s in scenes"
+            v-for="s in filteredScenes"
             :key="s.sceneCode"
             class="scene-item"
             :class="{ 'is-active': s.sceneCode === sceneCode }"
+            :title="`configKey=${s.configKey || '—'}`"
             @click="selectScene(s.sceneCode)"
           >
             <div class="scene-line">
               <span class="scene-name">{{ s.sceneName }}</span>
               <el-tag v-if="s.requiresVision" size="small" type="warning" effect="plain">视觉</el-tag>
             </div>
-            <div class="scene-meta text-muted">{{ s.sceneCode }} · configKey={{ s.configKey || '—' }}</div>
-            <div class="scene-line">
+            <div class="scene-line scene-line-sub">
               <el-tag size="small" :type="sourceTagType(s.activeSource)" effect="plain">
                 {{ s.activeVersion || '未启用' }}
               </el-tag>
@@ -42,8 +49,13 @@
                 {{ sourceText(s.activeSource) }}
               </span>
             </div>
+            <div class="scene-meta text-muted">{{ s.sceneCode }}</div>
           </div>
-          <el-empty v-if="!scenes.length" description="后端未下发场景" :image-size="60" />
+          <el-empty
+            v-if="!filteredScenes.length"
+            :description="scenes.length ? '没有匹配的场景' : '后端未下发场景'"
+            :image-size="60"
+          />
         </el-scrollbar>
       </aside>
 
@@ -376,6 +388,19 @@ const baselineLoading = ref(false)
 const scenes = ref<AiPromptScene[]>([])
 const rows = ref<AiPromptTemplateRow[]>([])
 const sceneCode = ref('')
+/** 左侧场景搜索词：场景变多（9 个且还会加）以后靠滚动找太慢，先按名称/场景码/生效来源过滤。 */
+const sceneQuery = ref('')
+/** 过滤后的场景列表；空搜索等同全量，用 computed 而不是 watch，避免多一份状态。 */
+const filteredScenes = computed(() => {
+  const q = sceneQuery.value.trim().toLowerCase()
+  if (!q) return scenes.value
+  return scenes.value.filter(
+    (s) =>
+      (s.sceneName || '').toLowerCase().includes(q) ||
+      (s.sceneCode || '').toLowerCase().includes(q) ||
+      (s.configKey || '').toLowerCase().includes(q)
+  )
+})
 /** null = 不带 status 过滤；0/1 = 只看草稿或只看启用 */
 const statusFilter = ref<number | null>(null)
 const selectedId = ref(0)
@@ -719,16 +744,26 @@ async function copyText(text: string) {  try {
 .ops { display: flex; gap: 8px; }
 
 .prompt-layout { display: flex; gap: 12px; align-items: flex-start; }
-.scene-pane { width: 264px; flex: none; }
-.pane-title { font-size: 14px; font-weight: 600; }
+.scene-pane { width: 264px; flex: none; display: flex; flex-direction: column; position: sticky; top: 12px; }
+.pane-title { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
 .pane-sub { font-size: 12px; font-weight: 400; margin-left: 6px; }
-.scene-scroll { max-height: 640px; }
-.scene-item { padding: 10px; border-radius: 8px; border: 1px solid var(--kt-line); margin-bottom: 8px; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
+.scene-filter { margin-bottom: 8px; }
+/*
+ * 场景列表的高度上限必须落到 el-scrollbar 的 __wrap 上：根节点是 overflow:hidden，
+ * 而 __wrap 的高度跟着内容走——只给根节点 max-height 的结果是"内容被裁掉、没有滚动条"
+ * （正是这个页面的症状）。上限按视口算，避免写死 640px 在矮屏仍然溢出。
+ */
+.scene-scroll { max-height: calc(100vh - 260px); }
+.scene-scroll :deep(.el-scrollbar__wrap) { max-height: calc(100vh - 260px); overflow-y: auto; }
+.scene-scroll :deep(.el-scrollbar__bar.is-vertical) { right: 2px; }
+.scene-item { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--kt-line); margin-bottom: 6px; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
 .scene-item:hover { border-color: var(--kt-brand); }
-.scene-item.is-active { border-color: var(--kt-brand); background: var(--kt-brand-soft); }
-.scene-line { display: flex; align-items: center; gap: 6px; }
+.scene-item.is-active { border-color: var(--kt-brand); background: var(--kt-brand-soft); box-shadow: inset 3px 0 0 var(--kt-brand); }
+.scene-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.scene-line-sub { margin-bottom: 2px; }
+.scene-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scene-name { font-weight: 600; }
-.scene-meta { font-size: 12px; margin: 4px 0; word-break: break-all; }
+.scene-meta { font-size: 11px; margin: 0; word-break: break-all; opacity: .85; }
 .scene-source { font-size: 12px; }
 .scene-source.warn { color: var(--kt-warn); }
 
