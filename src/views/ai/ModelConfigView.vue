@@ -244,6 +244,13 @@
           <el-input-number v-model="form.timeoutMs" :min="1" :step="1000" :precision="0" placeholder="正整数毫秒，可空" />
           <span class="text-muted inline-tip">建议不超过 15000，否则前端会先超时</span>
         </el-form-item>
+
+        <!-- 向量维度：只有勾了「向量」才出现。它是模型属性，不是知识库属性——换模型时不必改 yaml；
+             后端拿它和 PG 的 vector(N) 列宽比对，不一致会拒绝启动向量化而不是静默截断。 -->
+        <el-form-item v-if="isEmbedCapability" label="向量维度" prop="embeddingDim">
+          <el-input-number v-model="form.embeddingDim" :min="1" :max="4096" :step="256" :precision="0" placeholder="如 1024；留空 = 用 ai.kb.embed.dim 兜底" />
+          <span class="text-muted inline-tip">必须与 PG 的 vector(N) 列宽一致（当前 1024）；换维度要先迁移列宽并全量重嵌</span>
+        </el-form-item>
         <el-form-item label="深度思考">
           <el-switch v-model="form.thinking" :disabled="!thinkingEnabled" />
           <span class="text-muted inline-tip">
@@ -447,6 +454,8 @@ interface ModelForm {
   topP: number | null | undefined
   maxTokens: number | null | undefined
   timeoutMs: number | null | undefined
+  /** 向量维度；仅向量模型有值 */
+  embeddingDim: number | null | undefined
   thinking: boolean
   /** 仅在本次输入明文时才有值；apiKeyMasked 永不写入这里 */
   apiKey: string
@@ -487,6 +496,7 @@ function emptyForm(): ModelForm {
     topP: null,
     maxTokens: null,
     timeoutMs: 60000,
+  embeddingDim: null,
     thinking: false,
     apiKey: '',
     clearApiKey: false,
@@ -605,6 +615,7 @@ function fillForm(row: AiModelRow) {
   form.topP = row.topP ?? null
   form.maxTokens = row.maxTokens ?? null
   form.timeoutMs = row.timeoutMs ?? null
+  form.embeddingDim = row.embeddingDim ?? null
   form.thinking = row.thinking === true
   // 关键：掩码只用于占位提示，绝不回填输入框；开启弹窗时始终从空串开始
   form.apiKey = ''
@@ -663,6 +674,7 @@ function buildPayload(): AiModelSavePayload {
     // 深度思考只对「DeepSeek 自研 + 不带视觉能力」有意义，其余显式置空，避免脏配置
     thinking: thinkingEnabled.value ? form.thinking : null,
     timeoutMs: form.timeoutMs ?? null,
+    embeddingDim: form.capability.includes('embed') ? (form.embeddingDim ?? null) : null,
     isEnabled: form.enabled ? 1 : 0,
     isDefault: form.isDefault ? 1 : 0,
     remark: blankToNull(form.remark)

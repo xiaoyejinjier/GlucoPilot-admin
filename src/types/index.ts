@@ -450,6 +450,8 @@ export interface AiModelRow {
   capability?: string | null
   /** 后端下发的能力文案（如「文本 / 工具 / 流式」） */
   capabilityText?: string
+  /** 向量维度（仅能力含 embed 时有效）；null = 后端用 ai.kb.embed.dim 兜底 */
+  embeddingDim?: number | null
   apiBaseUrl?: string | null
   /** 真正发给 provider 的模型名 */
   modelEndpoint: string
@@ -543,6 +545,8 @@ export interface AiModelSavePayload {
   maxTokens?: number | null
   thinking?: boolean | null
   timeoutMs?: number | null
+  /** 向量维度；仅勾了「向量」能力时有意义，留空=用 ai.kb.embed.dim 兜底 */
+  embeddingDim?: number | null
   /** 明文密钥；留空 = 不修改已有密钥（后端语义） */
   apiKey?: string | null
   /** true = 显式清空密钥（回到沿用 yaml） */
