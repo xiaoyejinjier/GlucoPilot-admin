@@ -1165,6 +1165,42 @@ export interface KbChunkPreview {
   warning: string | null
 }
 
+/** 一轮评测的指标摘要（列表行）。 */
+export interface KbEvalRunRow {
+  id: number
+  runCode: string
+  embedModel: string | null
+  caseCount: number
+  chunkCount: number
+  /** 前 5 名命中率，0~1。 */
+  recall5: number | null
+  /** 首个相关块的名次倒数均值，越接近 1 越好。 */
+  mrr: number | null
+  /** 返回片段中属于"该引用文档"的比例。 */
+  citationAcc: number | null
+  /** 出现越界引用的用例比例，越小越好。 */
+  unsupported: number | null
+  status: string
+  startedAt: string | null
+  finishedAt: string | null
+}
+
+/** 逐题结果：hit/hitRank 是判定，topIds 是判定依据（检索返回的 chunkId）。 */
+export interface KbEvalCaseResult {
+  caseCode: string
+  question: string
+  category: string
+  difficulty: number
+  hit: boolean
+  hitRank: number | null
+  topIds: number[]
+}
+
+export interface KbEvalRunDetail {
+  run: KbEvalRunRow
+  results: KbEvalCaseResult[]
+}
+
 /** 块级编辑的一条操作。 */
 export interface KbBlockOp {
   op: 'UPDATE_TEXT' | 'UPDATE_LEVEL' | 'MERGE_NEXT' | 'DELETE_BLOCK' | 'SPLIT_BLOCK'

@@ -6,7 +6,7 @@ import type {
   AiSceneSavePayload, AiUsageReport, AiChatSessionRow, AiChatMessageRow, AiChatMessageDetail,
   AiChatContextView, AiAuditToolCallRow,
   KbAudience, KbDocRow, KbRetrieveResultView, KbDocPage, KbDocDetail, KbDocVersionRow, KbParsePreview, KbChunkPreview, KbEditResult, KbUploadCredential, KbBlockOp,
-  KbReviewQueue, KbIndexTaskRow,
+  KbReviewQueue, KbIndexTaskRow, KbEvalRunRow, KbEvalRunDetail,
   AiAuditMemoryRow, AiAuditSummaryRow, AiAuditOcrTaskRow,
 ModerationHitAuditRow, LocalizationAuditRow,
   AccountStatus, AppUser, Banner, DashboardStats, DeviceCloudAuthStatus, DeviceItem, DevicePageResult, DeviceSyncLogItem,
@@ -1451,6 +1451,29 @@ export const kbDocApi = {
     requireRemote()
     const taskId = await post<number>(`/admin/v1/ai/kb/docs/${docId}/versions/${docVersion}/reindex`)
     return Number(taskId)
+  }
+}
+
+/**
+ * 知识库评测：跑一轮、看历史、看逐题明细。
+ *
+ * <p>评测只测检索层（召回/名次/引用范围），不测答案生成——所以这里的指标都能
+ * 从「检索返回了哪些块」直接算出来，不需要裁判模型。</p>
+ */
+export const kbEvalApi = {
+  /** 跑一轮。同步执行，几十条用例秒级到分钟级；topK 后端会夹到 [1,5]。 */
+  async run(topK: number) {
+    requireRemote()
+    return post<KbEvalRunDetail>(`/admin/v1/ai/kb/eval/runs?topK=${topK}`)
+  },
+  async recent(limit = 10) {
+    requireRemote()
+    const data = await get<KbEvalRunRow[]>(`/admin/v1/ai/kb/eval/runs?limit=${limit}`)
+    return (data || []).map((row) => ({ ...row, id: Number(row.id) }))
+  },
+  async detail(runId: number) {
+    requireRemote()
+    return get<KbEvalRunDetail>(`/admin/v1/ai/kb/eval/runs/${runId}`)
   }
 }
 

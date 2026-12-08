@@ -1,0 +1,361 @@
+<script setup lang="ts">
+/**
+ * 知识库评测：跑一轮检索层评测、看历史批次、看逐题命中。
+ *
+ * <p>为什么要有这个页面：在此之前跑评测只能 curl 打接口看 JSON，
+ * 「改了切片参数/开了重排之后到底变好没有」只能靠开发者肉眼比对。
+ * 页面化之后，同一个表格里就能把不同 topK、不同语料规模的两轮并排放。</p>
+ *
+ * <p>指标口径（分母不同，别混着读）：</p>
+ * <ul>
+ *   <li>Recall@5：有相关块进前 5 的<b>题目</b>占比；</li>
+ *   <li>MRR：首个命中名次的倒数均值，看"排得靠不靠前"；</li>
+ *   <li>引用准确率：返回<b>片段</b>中属于允许文档的比例；</li>
+ *   <li>越界率：出现不该引用的文档的<b>有白名单的题目</b>占比（不限文档的题不计入分母，
+ *       否则会被稀释成好看的假象），风险信号。</li>
+ * </ul>
+ */
+import { computed, onMounted, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Refresh, VideoPlay } from '@element-plus/icons-vue'
+import { kbEvalApi } from '@/api'
+import type { KbEvalCaseResult, KbEvalRunDetail, KbEvalRunRow } from '@/types'
+
+const runs = ref<KbEvalRunRow[]>([])
+const loading = ref(false)
+const running = ref(false)
+const topK = ref(5)
+const detail = ref<KbEvalRunDetail | null>(null)
+const activeRunId = ref<number | null>(null)
+
+/** 百分比展示：null 表示这一轮没算出指标（失败或未完成），不要显示成 0。 */
+function pct(value: number | null | undefined) {
+  if (value === null || value === undefined) return '—'
+  return `${(value * 100).toFixed(1)}%`
+}
+
+/** 指标染色：只给"该担心的方向"上色，避免整页花花绿绿。 */
+function metricClass(kind: 'recall' | 'mrr' | 'citation' | 'unsupported', value: number | null | undefined) {
+  if (value === null || value === undefined) return ''
+  if (kind === 'unsupported') return value > 0 ? 'metric-bad' : 'metric-good'
+  if (value >= 0.9) return 'metric-good'
+  if (value >= 0.75) return 'metric-warn'
+  return 'metric-bad'
+}
+
+function timeText(value: string | null | undefined) {
+  if (!value) return '—'
+  return value.replace('T', ' ').slice(0, 19)
+}
+
+const statusText = computed(() => (status: string) => {
+  if (status === 'DONE') return '完成'
+  if (status === 'RUNNING') return '运行中'
+  if (status === 'FAILED') return '失败'
+  return status
+})
+
+const statusType = computed(() => (status: string) => {
+  if (status === 'DONE') return 'success'
+  if (status === 'RUNNING') return 'warning'
+  return 'danger'
+})
+
+const detailSummary = computed(() => {
+  if (!detail.value) return null
+  const results = detail.value.results || []
+  const hit = results.filter((r) => r.hit).length
+  return { total: results.length, hit, miss: results.length - hit }
+})
+
+async function loadRuns(keepSelection = false) {
+  loading.value = true
+  try {
+    runs.value = await kbEvalApi.recent(20)
+    if (!keepSelection || !activeRunId.value) {
+      const first = runs.value[0]
+      if (first) await openRun(first.id)
+      else detail.value = null
+    }
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '读取评测批次失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function openRun(runId: number) {
+  activeRunId.value = runId
+  try {
+    detail.value = await kbEvalApi.detail(runId)
+  } catch (error) {
+    detail.value = null
+    ElMessage.error(error instanceof Error ? error.message : '读取评测明细失败')
+  }
+}
+
+async function startRun() {
+  // 一轮评测要真调模型（指代改写 + 重排），先确认再跑，避免误点。
+  try {
+    await ElMessageBox.confirm(
+      `将对全部启用用例各检索一遍（topK=${topK.value}），会消耗真实模型调用。`,
+      '跑一轮评测',
+      { type: 'warning', confirmButtonText: '开始', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  running.value = true
+  try {
+    const result = await kbEvalApi.run(topK.value)
+    ElMessage.success(
+      `评测完成：${result.results.length} 条用例，Recall@5 ${pct(Number(result.run.recall5))}`
+    )
+    await loadRuns()
+    await openRun(result.run.id)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '评测执行失败')
+  } finally {
+    running.value = false
+  }
+}
+
+function rowClassName({ row }: { row: KbEvalRunRow }) {
+  return row.id === activeRunId.value ? 'row-active' : ''
+}
+
+onMounted(() => loadRuns())
+</script>
+
+<template>
+  <div class="page-wrap">
+    <div class="head">
+      <h2 class="page-title">知识库评测</h2>
+      <p class="description">
+        只评检索层：召回到没召回到、排得靠不靠前、引用有没有越界。答案生成不在这里评（需要裁判模型，噪声大且贵）。
+        每轮会落一行批次，指标留档，方便把「改切片参数前后」「开/关重排」「topK 3 与 5」并排比较。
+        注意越界率的分母是「写了白名单的题」，不限文档的题不计入，也不要用它和 Recall 直接比大小。
+      </p>
+    </div>
+
+    <el-card class="kt-card">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <span class="toolbar-label">返回条数</span>
+          <el-select v-model="topK" class="topk-select" :disabled="running">
+            <el-option :value="3" label="3 条（召回更少噪声，指标对比用）" />
+            <el-option :value="5" label="5 条（默认，RRF 后上限）" />
+          </el-select>
+          <el-button type="primary" :icon="VideoPlay" :loading="running" @click="startRun">跑一轮评测</el-button>
+          <el-button :icon="Refresh" :loading="loading" @click="loadRuns(true)">刷新列表</el-button>
+        </div>
+        <span class="toolbar-hint">共 {{ runs.length }} 轮 · 每轮次按时间倒序</span>
+      </div>
+
+      <el-table
+        v-loading="loading"
+        :data="runs"
+        class="run-table"
+        :row-class-name="rowClassName"
+        @row-click="(row: KbEvalRunRow) => openRun(row.id)"
+      >
+        <el-table-column prop="runCode" label="批次" min-width="150" show-overflow-tooltip />
+        <el-table-column label="开始时间" width="146">
+          <template #default="{ row }">{{ timeText(row.startedAt) }}</template>
+        </el-table-column>
+        <el-table-column prop="topK" label="topK" width="70" />
+        <el-table-column prop="caseCount" label="用例" width="64" />
+        <el-table-column prop="chunkCount" label="库内块" width="74" />
+        <el-table-column label="Recall@5" width="92">
+          <template #default="{ row }">
+            <span :class="metricClass('recall', Number(row.recall5))">{{ pct(Number(row.recall5)) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="MRR" width="82">
+          <template #default="{ row }">
+            <span :class="metricClass('mrr', Number(row.mrr))">{{ pct(Number(row.mrr)) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="引用准确率" width="102">
+          <template #default="{ row }">
+            <span :class="metricClass('citation', Number(row.citationAcc))">{{ pct(Number(row.citationAcc)) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="越界率" width="88">
+          <template #default="{ row }">
+            <span :class="metricClass('unsupported', Number(row.unsupported))">{{ pct(Number(row.unsupported)) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="76">
+          <template #default="{ row }">
+            <el-tag :type="statusType(row.status)" size="small">{{ statusText(row.status) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="embedModel" label="向量模型" min-width="112" show-overflow-tooltip />
+      </el-table>
+    </el-card>
+
+    <el-card v-if="detail" class="kt-card detail-card">
+      <div class="detail-head">
+        <div>
+          <h3 class="detail-title">{{ detail.run.runCode }}</h3>
+          <p class="detail-sub">
+            用例 {{ detailSummary?.total }} 条 · 命中 {{ detailSummary?.hit }} · 未命中 {{ detailSummary?.miss }} ·
+            库内 {{ detail.run.chunkCount }} 块 · {{ timeText(detail.run.startedAt) }}
+          </p>
+        </div>
+        <div class="detail-metrics">
+          <div class="metric">
+            <span class="metric-label">Recall@5</span>
+            <span class="metric-value" :class="metricClass('recall', Number(detail.run.recall5))">{{ pct(Number(detail.run.recall5)) }}</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">MRR</span>
+            <span class="metric-value" :class="metricClass('mrr', Number(detail.run.mrr))">{{ pct(Number(detail.run.mrr)) }}</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">引用准确率</span>
+            <span class="metric-value" :class="metricClass('citation', Number(detail.run.citationAcc))">{{ pct(Number(detail.run.citationAcc)) }}</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">越界率</span>
+            <span class="metric-value" :class="metricClass('unsupported', Number(detail.run.unsupported))">{{ pct(Number(detail.run.unsupported)) }}</span>
+          </div>
+        </div>
+      </div>
+
+      <el-table :data="detail.results" class="case-table" max-height="520">
+        <el-table-column label="结果" width="110">
+          <template #default="{ row }">
+            <el-tag v-if="row.hit" type="success" size="small">命中 #{{ row.hitRank }}</el-tag>
+            <el-tag v-else type="danger" size="small">未命中</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="caseCode" label="用例" width="90" />
+        <el-table-column prop="question" label="问题" min-width="320" show-overflow-tooltip />
+        <el-table-column label="类别" width="100">
+          <template #default="{ row }">{{ row.category === 'MEDICAL' ? '医学' : row.category === 'PRODUCT' ? '产品' : row.category }}</template>
+        </el-table-column>
+        <el-table-column label="难度" width="80">
+          <template #default="{ row }">{{ ['', '易', '中', '难'][row.difficulty] || row.difficulty }}</template>
+        </el-table-column>
+        <el-table-column label="返回块数" width="100">
+          <template #default="{ row }">{{ row.topIds?.length || 0 }}</template>
+        </el-table-column>
+      </el-table>
+      <p class="detail-tip">
+        未命中时先看「这份知识库里到底有没有这条」——库里没有的题不该算召回失败，应该在 <code>kb_eval_case</code> 里停用它。
+      </p>
+    </el-card>
+  </div>
+</template>
+
+<style scoped>
+.page-wrap {
+  padding: 16px;
+}
+.head {
+  margin-bottom: 16px;
+}
+.page-title {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 600;
+  color: #1f2329;
+}
+.description {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #8a9099;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.toolbar-label {
+  font-size: 13px;
+  color: #5b6270;
+}
+.topk-select {
+  width: 260px;
+}
+.toolbar-hint {
+  font-size: 12px;
+  color: #a2a8b3;
+}
+.run-table :deep(.row-active) {
+  background: #f2f8f4;
+  cursor: pointer;
+}
+.run-table :deep(.el-table__row) {
+  cursor: pointer;
+}
+.detail-card {
+  margin-top: 16px;
+}
+.detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.detail-title {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f2329;
+}
+.detail-sub {
+  margin: 0;
+  font-size: 12px;
+  color: #8a9099;
+}
+.detail-metrics {
+  display: flex;
+  gap: 24px;
+}
+.metric {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.metric-label {
+  font-size: 12px;
+  color: #8a9099;
+}
+.metric-value {
+  font-size: 18px;
+  font-weight: 600;
+  color: #1f2329;
+}
+.metric-good {
+  color: #1a9b5c;
+}
+.metric-warn {
+  color: #d78b1c;
+}
+.metric-bad {
+  color: #d64545;
+}
+.detail-tip {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: #8a9099;
+}
+.detail-tip code {
+  padding: 0 3px;
+  background: #f4f5f7;
+  border-radius: 3px;
+}
+</style>
