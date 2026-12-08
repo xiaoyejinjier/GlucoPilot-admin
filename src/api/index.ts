@@ -216,7 +216,7 @@ const remote = {
     return cmsMediaApi.list('all')
   },
   async mockUpload(_name: string, _bizType: MediaBizType, _uploader: string) {
-    throw new Error('请在媒体素材页选择资讯/轮播用途后上传真实文件，不再支持模拟登记')
+    throw new Error('请在媒体素材页选择资讯配图或资讯视频后上传真实文件，不再支持模拟登记')
   },
   async removeMedia(id: number) {
     await cmsMediaApi.remove(id)

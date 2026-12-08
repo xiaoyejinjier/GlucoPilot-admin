@@ -98,7 +98,7 @@ const dialog = reactive({
 
 const permRows = [
   { module: '数据看板', editor: true, admin: true },
-  { module: '资讯 / 轮播 / 素材', editor: true, admin: true },
+  { module: '资讯 / 素材', editor: true, admin: true },
   { module: '食物营养库', editor: true, admin: true },
   { module: '反馈处理', editor: true, admin: true },
   { module: '导出任务', editor: true, admin: true },

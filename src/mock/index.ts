@@ -235,9 +235,8 @@ function seed(): DBShape {
   ]
 
   const media: MediaFile[] = [
-    { id: 1, name: 'news-1.jpg', bizType: 'news', url: '/img/news-1.svg', size: 182340, mime: 'image/jpeg', uploader: 'editor01', createdAt: daysAgo(3) },
-    { id: 2, name: 'banner-1.png', bizType: 'banner', url: '/img/banner-1.svg', size: 402112, mime: 'image/png', uploader: 'editor01', createdAt: daysAgo(2) },
-    { id: 3, name: 'meal-20260919.jpg', bizType: 'meal_photo', url: '/img/meal-demo.svg', size: 654321, mime: 'image/jpeg', uploader: 'editor02', createdAt: daysAgo(1) }
+    { id: 1, name: '资讯配图 #1', bizType: 'news', url: '/img/news-1.svg', size: 182340, mime: 'image/jpeg', uploader: 'editor01', createdAt: daysAgo(3) },
+    { id: 3, name: '资讯视频 #3', bizType: 'news-video', url: '/img/news-upload.svg', size: 2_048_000, mime: 'video/mp4', uploader: 'editor02', createdAt: daysAgo(1) }
   ]
 
   const logs: OperationLog[] = [
@@ -460,7 +459,7 @@ export const api = {
     await delay(400)
     const m: MediaFile = {
       id: ++seq, name, bizType,
-      url: bizType === 'meal_photo' ? '/img/meal-demo.svg' : bizType === 'banner' ? '/img/banner-upload.svg' : '/img/news-upload.svg',
+      url: bizType === 'meal_photo' ? '/img/meal-demo.svg' : bizType === 'news-video' ? '/img/news-upload.svg' : '/img/news-upload.svg',
       size: Math.round(120000 + Math.random() * 800000), mime: name.endsWith('.png') ? 'image/png' : 'image/jpeg',
       uploader, createdAt: new Date().toLocaleString('zh-CN', { hour12: false })
     }

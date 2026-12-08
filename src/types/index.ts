@@ -251,10 +251,14 @@ export interface MediaFile {
   name: string
   bizType: MediaBizType
   url: string
+  /** 稳定相对路径，便于复制给资讯封面/正文 */
+  fileUrl?: string
   size: number
   mime: string
   uploader: string
   createdAt: string
+  widthPx?: number
+  heightPx?: number
 }
 
 /* ------- 营养库 ------- */

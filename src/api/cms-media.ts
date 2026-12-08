@@ -1,5 +1,5 @@
 /**
- * 内容媒体（资讯配图 / 轮播图 / 资讯视频）API。
+ * 内容媒体（资讯配图 / 资讯视频）API；后端仍可能返回历史 banner，管理页会剔除。
  * 上传：凭证 → PUT（local 或 minio 同源代理）→ 登记。
  * 图：/api/v1/cms/images/{id}；视频：/api/v1/cms/videos/{id}。
  */
@@ -7,8 +7,10 @@ import { adminConfig } from '@/config'
 import { del, get, post, request } from '@/utils/request'
 import type { MediaBizType, MediaFile } from '@/types'
 
-/** 后端 purpose */
+/** 后端 purpose（含历史 banner） */
 export type CmsMediaPurpose = 'news' | 'banner' | 'news-video'
+/** 管理端可上传/筛选的用途 */
+export type CmsUploadPurpose = 'news' | 'news-video'
 
 export interface CmsMediaItem {
   id: string
@@ -38,23 +40,25 @@ export function displayMediaUrl(fileUrl: string): string {
   return `${adminConfig.baseUrl}${fileUrl.startsWith('/') ? fileUrl : `/${fileUrl}`}`
 }
 
-function purposeLabel(purpose: CmsMediaPurpose): string {
+function purposeLabel(purpose: string): string {
   if (purpose === 'banner') return '轮播'
   if (purpose === 'news-video') return '资讯视频'
-  return '资讯'
+  return '资讯配图'
 }
 
 function toMediaFile(item: CmsMediaItem): MediaFile {
-  const ext = item.mimeType === 'video/mp4' ? 'mp4' : item.mimeType === 'image/png' ? 'png' : 'jpg'
   return {
     id: Number(item.id),
-    name: `${item.purpose}-${item.id}.${ext}`,
+    name: `${purposeLabel(item.purpose)} #${item.id}`,
     bizType: item.purpose,
     url: displayMediaUrl(item.fileUrl),
+    fileUrl: item.fileUrl,
     size: Number(item.sizeBytes) || 0,
     mime: item.mimeType || 'image/jpeg',
     uploader: item.uploader || '',
-    createdAt: item.createdAt || ''
+    createdAt: item.createdAt || '',
+    widthPx: item.widthPx,
+    heightPx: item.heightPx
   }
 }
 
@@ -67,22 +71,6 @@ function toOption(item: CmsMediaItem): CmsMediaOption {
   }
 }
 
-/**
- * 带进度的直传（把私有助手暴露给其它业务复用）。
- *
- * <p>为什么必须用 XHR 而不是 fetch：只有 xhr.upload.onprogress 能给出上传进度，
- * fetch 没有上传进度事件。这里额外做了 URL 解析——后端返回的 uploadUrl 可能是相对路径
- * （/api/v1/media-files/minio-uploads/{token}），要按 dminConfig.baseUrl 重写，
- * 否则在 dev server 代理场景下会把文件 PUT 到前端自己的源上。</p>
- */
-export function putFileWithProgress(
-  uploadUrl: string,
-  file: File,
-  timeoutMs: number,
-  onProgress?: (percent: number) => void
-): Promise<void> {
-  return putWithProgress(resolveUploadUrl(uploadUrl), file, timeoutMs, onProgress)
-}
 function resolveUploadUrl(uploadUrl: string): string {
   const localPath = new URL(uploadUrl, window.location.origin).pathname
   if (
@@ -101,18 +89,6 @@ async function fetchItems(purpose?: CmsMediaPurpose | 'all'): Promise<CmsMediaIt
 }
 
 /** PUT 直传，用 XHR 以便上报上传进度（fetch 拿不到 request 的上传进度）。 */
-/**
- * 直传失败的形状：状态码 + 原始响应体。
- *
- * <p>服务端（`MinioProxyUploadController`）现在按成因返回不同状态码：
- * 410 凭证不存在/过期/已被消费、422 实际字节数与声明不符（`{"message","declared","actual"}`）、
- * 500 存储写入失败。前端要据此决定"自动换凭证重试一次"还是"提示用户确认文件"。</p>
- */
-export interface UploadError extends Error {
-  status?: number
-  body?: string
-}
-
 function putWithProgress(
   url: string,
   file: File,
@@ -134,12 +110,7 @@ function putWithProgress(
         onProgress?.(100)
         resolve()
       } else {
-        // 把状态码与响应体挂到错误对象上：调用方据此决定「换凭证重传」还是「让用户改文件」。
-        // 服务端 410=凭证失效、422=字节数不符（体内带 declared/actual）、500=存储故障。
-        const failure = new Error(`上传失败 (${xhr.status})`) as UploadError
-        failure.status = xhr.status
-        failure.body = xhr.responseText
-        reject(failure)
+        reject(new Error(`上传失败 (${xhr.status})，请重新选择`))
       }
     }
     xhr.onerror = () => reject(new Error('上传失败，请检查网络后重试'))
@@ -154,7 +125,7 @@ export const cmsMediaApi = {
     return (await fetchItems(purpose)).map(toMediaFile)
   },
 
-  async listOptions(purpose: CmsMediaPurpose): Promise<CmsMediaOption[]> {
+  async listOptions(purpose: CmsUploadPurpose): Promise<CmsMediaOption[]> {
     return (await fetchItems(purpose)).map(toOption)
   },
 
@@ -162,7 +133,7 @@ export const cmsMediaApi = {
    * 上传 JPG/PNG（≤5MB）或 MP4（purpose=news-video，≤100MB）。
    * onProgress 仅覆盖对象直传阶段；随后的登记是轻量 JSON 请求。
    */
-  async upload(file: File, purpose: CmsMediaPurpose, onProgress?: UploadProgress): Promise<CmsMediaOption> {
+  async upload(file: File, purpose: CmsUploadPurpose, onProgress?: UploadProgress): Promise<CmsMediaOption> {
     if (adminConfig.useMock) throw new Error('上传内容媒体需要连接后端，请关闭演示模式')
 
     const isVideo = purpose === 'news-video'

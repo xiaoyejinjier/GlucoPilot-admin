@@ -13,8 +13,8 @@
         <p class="slogan-2">内容运营、用户服务与系统管理一站式工作台</p>
       </div>
       <ul class="points">
-        <li><el-icon><Document /></el-icon>社区文章审核、评论举报与媒体素材管理</li>
-        <li><el-icon><Apple /></el-icon>食品分类、营养信息与 GI 数据维护</li>
+        <li><el-icon><Document /></el-icon>资讯 / 素材内容管理</li>
+        <li><el-icon><Apple /></el-icon>食物营养库维护与估糖数据沉淀</li>
         <li><el-icon><ChatLineSquare /></el-icon>用户反馈处理与导出任务跟踪</li>
         <li><el-icon><Lock /></el-icon>角色权限与操作审计</li>
       </ul>
