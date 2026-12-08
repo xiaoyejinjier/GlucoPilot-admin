@@ -7,7 +7,7 @@ import type {
   AiChatContextView, AiAuditToolCallRow,
   KbAudience, KbDocRow, KbRetrieveResultView, KbDocPage, KbDocDetail, KbDocVersionRow, KbParsePreview, KbChunkPreview, KbEditResult, KbUploadCredential, KbBlockOp,
   KbReviewQueue, KbIndexTaskRow, KbEvalRunRow, KbEvalRunDetail,
-  AiAuditMemoryRow, AiAuditSummaryRow, AiAuditOcrTaskRow,
+  AiAuditMemoryRow, AiAuditSummaryRow, AiAuditOcrTaskRow, AiKbQueryRow,
 ModerationHitAuditRow, LocalizationAuditRow,
   AccountStatus, AppUser, Banner, DashboardStats, DeviceCloudAuthStatus, DeviceItem, DevicePageResult, DeviceSyncLogItem,
   DeviceSyncSamples,
@@ -1258,6 +1258,26 @@ export const aiAuditApi = {
       pageSize: params.pageSize
     })
     const data = await get<PageData<AiAuditOcrTaskRow>>(`/admin/v1/ai/audit/ocr-tasks${qs ? `?${qs}` : ''}`)
+    return { records: (data?.records || []).map(numId), total: pageTotal(data?.total) }
+  },
+
+  /**
+   * 知识库检索审计（「知识库检索」页签）。
+   *
+   * <p>只回元数据：原话/改写、双路召回条数、融合与最终 chunk_id、阈值、降级原因、耗时。
+   * 命中正文要按 chunk_id 去 `kb_chunk` 查，不在这个接口里给——审计页不展示正文。</p>
+   */
+  async kbQueries(
+    params: { userId?: number; hit?: boolean; pageNum?: number; pageSize?: number } = {}
+  ) {
+    requireRemote()
+    const qs = queryString({
+      userId: params.userId,
+      hit: params.hit,
+      pageNum: params.pageNum,
+      pageSize: params.pageSize
+    })
+    const data = await get<PageData<AiKbQueryRow>>(`/admin/v1/ai/audit/kb-queries${qs ? `?${qs}` : ''}`)
     return { records: (data?.records || []).map(numId), total: pageTotal(data?.total) }
   }
 }

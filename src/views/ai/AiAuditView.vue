@@ -79,6 +79,86 @@
         </div>
       </el-tab-pane>
 
+      <el-tab-pane label="知识库检索" name="kbQueries" lazy>
+        <div class="audit-block">
+          <div class="review-filters">
+            <label class="filter-field">
+              <span class="filter-label">用户 ID</span>
+              <el-input v-model="kbQueries.userId" clearable placeholder="全部" style="width: 140px" />
+            </label>
+            <label class="filter-field">
+              <span class="filter-label">是否命中</span>
+              <el-select v-model="kbQueries.hit" style="width: 150px">
+                <el-option label="全部" value="" />
+                <el-option label="有命中并注入" value="1" />
+                <el-option label="未命中/未注入" value="0" />
+              </el-select>
+            </label>
+            <div class="filter-actions">
+              <el-button type="primary" :loading="kbQueries.loading" @click="loadKbQueries(1)">查询</el-button>
+            </div>
+          </div>
+
+          <p class="audit-tip">
+            这张表回答「这次为什么没答」：双路各召回几条、融合后留了哪些、阈值多少、为何降级。
+            只有元数据，没有正文——正文按「给模型」那一列的块数去知识库对应文档里看。
+            注意「最高分」是 RRF 融合分（≈ 1/(60+名次) 相加），量级只有零点零几，
+            不能当成相似度读；要判断相关性强弱看「结果」列是否注入。
+          </p>
+
+          <el-table :data="kbQueries.rows" v-loading="kbQueries.loading" size="small" class="audit-table">
+            <el-table-column prop="id" label="ID" width="56" />
+            <el-table-column label="时间" width="150">
+              <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+            </el-table-column>
+            <el-table-column label="用户" width="58">
+              <template #default="{ row }">{{ row.userId ?? '—' }}</template>
+            </el-table-column>
+            <el-table-column label="会话" width="58">
+              <template #default="{ row }">{{ row.sessionId ?? '—' }}</template>
+            </el-table-column>
+            <el-table-column prop="rawQuery" label="用户原话" min-width="168" show-overflow-tooltip />
+            <el-table-column label="改写" min-width="110" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.rewrittenQuery || '—' }}</template>
+            </el-table-column>
+            <el-table-column label="类目" width="78">
+              <template #default="{ row }">{{ row.category || '—' }}</template>
+            </el-table-column>
+            <el-table-column label="词法/向量" width="86">
+              <template #default="{ row }">{{ row.lexicalHits }} / {{ row.vectorHits }}</template>
+            </el-table-column>
+            <el-table-column label="结果" width="78">
+              <template #default="{ row }">
+                <el-tag :type="row.hit ? 'success' : 'info'" size="small">{{ row.hit ? '已注入' : '未注入' }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="给模型" width="70">
+              <template #default="{ row }">{{ idCount(row.selectedIds) }}</template>
+            </el-table-column>
+            <el-table-column label="最高分" width="78">
+              <template #default="{ row }">{{ row.topScore === null ? '—' : row.topScore.toFixed(3) }}</template>
+            </el-table-column>
+            <el-table-column label="降级" width="104">
+              <template #default="{ row }">
+                <span :class="row.degraded ? 'degraded-text' : ''">{{ row.degraded || '—' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="耗时(ms)" width="78">
+              <template #default="{ row }">{{ row.latencyMs ?? '—' }}</template>
+            </el-table-column>
+          </el-table>
+          <div class="pager-row">
+            <el-pagination
+              layout="total, prev, pager, next"
+              :total="kbQueries.total"
+              :current-page="kbQueries.pageNum"
+              :page-size="PAGE_SIZE"
+              @current-change="loadKbQueries"
+            />
+          </div>
+        </div>
+      </el-tab-pane>
+
       <el-tab-pane label="长期记忆" name="memories" lazy>
         <div class="audit-block">
           <div class="review-filters">
@@ -429,6 +509,7 @@ import type {
   AiAuditOcrTaskRow,
   AiAuditSummaryRow,
   AiAuditToolCallRow,
+  AiKbQueryRow,
   LocalizationAuditRow,
   ModerationHitAuditRow
 } from '@/types'
@@ -450,6 +531,9 @@ function paged<T>(): Paged<T> {
 }
 
 const tools = reactive({ ...paged<AiAuditToolCallRow>(), userId: '', sessionId: '', toolName: '', ok: '' })
+
+/** 知识库检索审计：只按「谁」和「有没有命中」筛，够了——其余列本身就是答案。 */
+const kbQueries = reactive({ ...paged<AiKbQueryRow>(), userId: '', hit: '' })
 const memories = reactive({
   ...paged<AiAuditMemoryRow>(),
   userId: '',
@@ -587,13 +671,46 @@ async function loadOcr(pageNum = 1) {
   }
 }
 
+async function loadKbQueries(pageNum = 1) {
+  kbQueries.loading = true
+  kbQueries.pageNum = pageNum
+  try {
+    const result = await aiAuditApi.kbQueries({
+      userId: toNumber(kbQueries.userId),
+      hit: toBoolean(kbQueries.hit),
+      pageNum,
+      pageSize: PAGE_SIZE
+    })
+    kbQueries.rows = result.records
+    kbQueries.total = result.total
+  } finally {
+    kbQueries.loading = false
+  }
+}
+
 /**
- * 页签首次激活时才请求：七个页签一次全拉会在打开页面时打出七次查询，
- * 而运营通常只看其中一个。
+ * JSON 数组列的个数（`selected_ids` / `fused_ids`）。
+ *
+ * <p>列表里展示块 id 反而看不懂，个数才是运营要的（"给模型几条"）；
+ * 解析失败返回 `—` 而不是 0——0 会被误读成"检索没给任何东西"。</p>
  */
-function onTabChange(name: string | number) {
+function idCount(value: string | null | undefined): string {
+  if (!value) return '0'
+  try {
+    const parsed = JSON.parse(value)
+    return Array.isArray(parsed) ? String(parsed.length) : '—'
+  } catch {
+    return '—'
+  }
+}
+
+/**
+ * 页签首次激活时才请求：八个页签一次全拉会在打开页面时打出八次查询，
+ * 而运营通常只看其中一个。
+ */function onTabChange(name: string | number) {
   const loaders: Record<string, () => void> = {
     tools: () => tools.total === 0 && loadTools(1),
+    kbQueries: () => kbQueries.total === 0 && loadKbQueries(1),
     memories: () => memories.total === 0 && loadMemories(1),
     summaries: () => summaries.total === 0 && loadSummaries(1),
     moderation: () => moderation.total === 0 && loadModeration(1),
@@ -678,6 +795,17 @@ function taskType(status: number) {
 }
 .audit-table {
   width: 100%;
+}
+/* 页签级的说明：比页头 description 轻，读一眼就跳过，不抢表格的注意力 */
+.audit-tip {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #909399;
+}
+/* 降级原因是要人跟进的状态，给一点颜色；正常行不着色 */
+.degraded-text {
+  color: #e6a23c;
 }
 .summary-body {
   margin: 0;

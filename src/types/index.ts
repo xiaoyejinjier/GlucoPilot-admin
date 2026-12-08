@@ -1007,6 +1007,38 @@ export interface AiAuditOcrTaskRow {
   finishedAt: string | null
 }
 
+/**
+ * 知识库检索审计的一行（AI 审计的「知识库检索」页签）。
+ *
+ * <p>这张表回答的是「这次为什么没答 / 答得准不准」，与「花了多少 token」无关，
+ * 所以它是独立页签而不是塞进工具调用列表。正文不在这里——只有 chunk_id 数组。</p>
+ */
+export interface AiKbQueryRow {
+  id: number
+  /** 系统触发的检索（如定时体检）没有用户 */
+  userId: number | null
+  sessionId: number | null
+  messageId: number | null
+  /** 用户原话，服务端截断到 500 字 */
+  rawQuery: string
+  /** 指代消解后的查询；与原话相同时为 null */
+  rewrittenQuery: string | null
+  category: string | null
+  lexicalHits: number
+  vectorHits: number
+  /** 融合后留下的 chunk_id（JSON 数组字符串，≤20） */
+  fusedIds: string | null
+  /** 最终给模型的 chunk_id（JSON 数组字符串，≤5） */
+  selectedIds: string | null
+  topScore: number | null
+  /** NULL / VECTOR_DOWN / LEXICAL_DOWN / EMPTY */
+  degraded: string | null
+  /** true=有命中并注入 */
+  hit: boolean
+  latencyMs: number | null
+  createdAt: string | null
+}
+
 /** 社区审核命中审计行（GET /admin/v1/community/moderation-hits）。 */
 export interface ModerationHitAuditRow {
   id: number
