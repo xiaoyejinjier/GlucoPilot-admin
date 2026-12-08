@@ -68,6 +68,34 @@
         </div>
 
         <el-tabs v-model="viewerTab" class="viewer-tabs">
+          <!-- 审阅的第一判据是"这篇内容对不对、能不能给用户看"，所以默认给连续排版的全文档；
+               解析块表只用来定位（第几块、什么类型），切片只用来判断检索单元切得好不好 -->
+          <el-tab-pane label="全文" name="full">
+            <div class="doc-toolbar">
+              <el-button size="small" :icon="DocumentCopy" :disabled="!viewerBlocks.length" @click="copyFullText">
+                复制全文
+              </el-button>
+              <span class="text-muted">{{ viewerBlocks.length }} 块 · {{ viewerChars }} 字</span>
+            </div>
+            <div v-if="viewerBlocks.length" class="doc-body">
+              <template v-for="block in viewerBlocks" :key="block.index">
+                <h3 v-if="block.type === 'HEADING' && block.level === 1" class="doc-h1">{{ block.text }}</h3>
+                <h4 v-else-if="block.type === 'HEADING' && block.level === 2" class="doc-h2">{{ block.text }}</h4>
+                <h5 v-else-if="block.type === 'HEADING'" class="doc-h3">{{ block.text }}</h5>
+                <pre v-else-if="block.type === 'TABLE'" class="doc-pre">{{ block.text }}</pre>
+                <pre v-else-if="block.type === 'CODE'" class="doc-pre doc-code">{{ block.text }}</pre>
+                <div v-else-if="block.type === 'IMAGE_REF'" class="doc-image">
+                  图片{{ block.pageNum ? `（第 ${block.pageNum} 页）` : '' }}：{{ block.text }}
+                </div>
+                <div v-else-if="block.type === 'PAGE_BREAK'" class="doc-page">
+                  —— 第 {{ block.pageNum ?? '-' }} 页 ——
+                </div>
+                <p v-else class="doc-p">{{ block.text }}</p>
+              </template>
+            </div>
+            <el-empty v-else description="这个版本没有解析产物" />
+          </el-tab-pane>
+
           <el-tab-pane label="解析块" name="blocks">
             <el-table v-if="viewerBlocks.length" :data="viewerBlocks" size="small" max-height="620">
               <el-table-column prop="index" label="#" width="52" />
@@ -120,7 +148,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Refresh } from '@element-plus/icons-vue'
+import { DocumentCopy, Refresh } from '@element-plus/icons-vue'
 import { kbDocApi } from '@/api'
 import type { KbBlockView, KbChunkView, KbPendingReviewRow } from '@/types'
 
@@ -133,7 +161,7 @@ const pageSize = 20
 
 const viewerOpen = ref(false)
 const viewerLoading = ref(false)
-const viewerTab = ref<'blocks' | 'chunks'>('blocks')
+const viewerTab = ref<'full' | 'blocks' | 'chunks'>('full')
 const viewerRow = ref<KbPendingReviewRow | null>(null)
 const viewerBlocks = ref<KbBlockView[]>([])
 const viewerBlockTotal = ref(0)
@@ -146,6 +174,33 @@ const viewerStats = ref('')
 const viewerTitle = computed(() =>
   viewerRow.value ? `看块：${viewerRow.value.title} v${viewerRow.value.docVersion}` : '看块'
 )
+
+/** 「全文」页签用：把块按类型拼成可读的连续文本（复制出去贴到审阅意见里也不丢结构）。 */
+const fullText = computed(() =>
+  viewerBlocks.value
+    .map((b) => {
+      if (b.type === 'PAGE_BREAK') return ''
+      if (b.type === 'IMAGE_REF') return `[图片] ${b.text}`
+      return b.text
+    })
+    .filter((s) => s && s.trim())
+    .join('\n\n')
+)
+
+/** 全文字数：用块自带的 charCount 求和，避免把表格补白也算进去。 */
+const viewerChars = computed(() => viewerBlocks.value.reduce((sum, b) => sum + (b.charCount || 0), 0))
+
+async function copyFullText() {
+  const text = fullText.value
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success('全文已复制')
+  } catch {
+    // 非安全上下文（http + 非 localhost）没有 clipboard 权限，退化成让用户自己选中
+    ElMessage.warning('当前环境不允许写剪贴板，请手动选中正文复制')
+  }
+}
 
 const keyOf = (row: KbPendingReviewRow) => `${row.docId}-${row.docVersion}`
 
@@ -187,7 +242,7 @@ function onPageChange(page: number) {
 async function openDoc(row: KbPendingReviewRow) {
   viewerRow.value = row
   viewerOpen.value = true
-  viewerTab.value = 'blocks'
+  viewerTab.value = 'full'
   viewerLoading.value = true
   viewerBlocks.value = []
   viewerChunks.value = []
@@ -328,5 +383,81 @@ onMounted(load)
   margin-top: 12px;
   font-size: 12px;
   color: #b88230;
+}
+
+/* ---- 「全文」页签：按块类型排版成一份可读的文档 ---- */
+.doc-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.doc-body {
+  border: 1px solid var(--kt-border, #eef0f3);
+  border-radius: 8px;
+  padding: 20px 24px;
+  max-height: 620px;
+  overflow: auto;
+  background: #fff;
+}
+.doc-h1 {
+  font-size: 19px;
+  font-weight: 600;
+  margin: 22px 0 10px;
+  color: #1f2329;
+}
+.doc-h1:first-child {
+  margin-top: 0;
+}
+.doc-h2 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 18px 0 8px;
+  color: #1f2329;
+}
+.doc-h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 14px 0 6px;
+  color: #333;
+}
+.doc-p {
+  font-size: 13.5px;
+  line-height: 1.85;
+  margin: 0 0 10px;
+  color: #333;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.doc-pre {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.7;
+  background: #f7f8fa;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin: 0 0 12px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.doc-code {
+  background: #f6f8fa;
+  border-left: 3px solid #d0d7de;
+}
+.doc-image {
+  font-size: 12.5px;
+  color: #8a9099;
+  border: 1px dashed #d9dde3;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin: 0 0 12px;
+}
+.doc-page {
+  font-size: 12px;
+  color: #b3b9c1;
+  text-align: center;
+  margin: 18px 0;
+  letter-spacing: 1px;
 }
 </style>
