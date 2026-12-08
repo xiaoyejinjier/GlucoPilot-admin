@@ -2,6 +2,7 @@
  * 内容媒体（资讯配图 / 资讯视频）API；后端仍可能返回历史 banner，管理页会剔除。
  * 上传：凭证 → PUT（local 或 minio 同源代理）→ 登记。
  * 图：/api/v1/cms/images/{id}；视频：/api/v1/cms/videos/{id}。
+ * 另导出 putFileWithProgress / UploadError，供知识库等业务复用直传进度。
  */
 import { adminConfig } from '@/config'
 import { del, get, post, request } from '@/utils/request'
@@ -33,6 +34,15 @@ export interface CmsMediaOption {
 
 /** 上传进度回调，percent 为 0–100 的整数。 */
 export type UploadProgress = (percent: number) => void
+
+/**
+ * 直传失败的形状：状态码 + 原始响应体。
+ * 服务端按成因返回不同状态码：410 凭证失效、422 字节不符、500 存储故障。
+ */
+export interface UploadError extends Error {
+  status?: number
+  body?: string
+}
 
 export function displayMediaUrl(fileUrl: string): string {
   if (!fileUrl) return ''
@@ -88,6 +98,19 @@ async function fetchItems(purpose?: CmsMediaPurpose | 'all'): Promise<CmsMediaIt
   return (await get<CmsMediaItem[]>(`/admin/v1/cms-media${query}`)) || []
 }
 
+/**
+ * 带进度的直传（把私有助手暴露给其它业务复用）。
+ * 后端返回的 uploadUrl 可能是相对路径，需按 adminConfig.baseUrl 重写。
+ */
+export function putFileWithProgress(
+  uploadUrl: string,
+  file: File,
+  timeoutMs: number,
+  onProgress?: (percent: number) => void
+): Promise<void> {
+  return putWithProgress(resolveUploadUrl(uploadUrl), file, timeoutMs, onProgress)
+}
+
 /** PUT 直传，用 XHR 以便上报上传进度（fetch 拿不到 request 的上传进度）。 */
 function putWithProgress(
   url: string,
@@ -110,7 +133,10 @@ function putWithProgress(
         onProgress?.(100)
         resolve()
       } else {
-        reject(new Error(`上传失败 (${xhr.status})，请重新选择`))
+        const failure = new Error(`上传失败 (${xhr.status})，请重新选择`) as UploadError
+        failure.status = xhr.status
+        failure.body = xhr.responseText
+        reject(failure)
       }
     }
     xhr.onerror = () => reject(new Error('上传失败，请检查网络后重试'))
@@ -150,10 +176,9 @@ export const cmsMediaApi = {
       '/admin/v1/cms-media/upload-credentials',
       body
     )
-    const uploadUrl = resolveUploadUrl(credential.uploadUrl)
     const timeoutMs = isVideo ? 300000 : 60000
     onProgress?.(0)
-    await putWithProgress(uploadUrl, file, timeoutMs, onProgress)
+    await putFileWithProgress(credential.uploadUrl, file, timeoutMs, onProgress)
 
     const idempotencyKey = typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID()
