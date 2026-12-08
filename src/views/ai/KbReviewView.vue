@@ -55,24 +55,97 @@
         @current-change="onPageChange"
       />
     </div>
+
+    <!-- 审阅人只看不改：解析块与切片都在这个抽屉里看，不再跳到知识库管理页
+         （医生角色进不了 /ai/kb，跳过去会被路由守卫弹回工作台，2026-12-08 用户报告） -->
+    <el-drawer v-model="viewerOpen" size="62%" :title="viewerTitle" destroy-on-close>
+      <div v-loading="viewerLoading" class="viewer">
+        <div class="viewer-meta text-muted">
+          <span>{{ viewerRow?.docCode || '-' }}</span>
+          <span>v{{ viewerRow?.docVersion ?? '-' }}</span>
+          <span>风险 {{ viewerRow?.riskLevel || '-' }}</span>
+          <span v-if="viewerStats">{{ viewerStats }}</span>
+        </div>
+
+        <el-tabs v-model="viewerTab" class="viewer-tabs">
+          <el-tab-pane label="解析块" name="blocks">
+            <el-table v-if="viewerBlocks.length" :data="viewerBlocks" size="small" max-height="620">
+              <el-table-column prop="index" label="#" width="52" />
+              <el-table-column prop="type" label="类型" width="96" />
+              <el-table-column label="层级" width="64">
+                <template #default="{ row }">{{ row.level ?? '-' }}</template>
+              </el-table-column>
+              <el-table-column label="页" width="52">
+                <template #default="{ row }">{{ row.pageNum ?? '-' }}</template>
+              </el-table-column>
+              <el-table-column prop="charCount" label="字数" width="68" />
+              <el-table-column label="内容" min-width="420">
+                <template #default="{ row }">
+                  <div class="block-text">{{ row.text }}</div>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-empty v-else description="这个版本没有解析产物" />
+            <p v-if="viewerBlockTotal > viewerBlocks.length" class="text-muted more">
+              只显示前 {{ viewerBlocks.length }} 块，共 {{ viewerBlockTotal }} 块
+            </p>
+          </el-tab-pane>
+
+          <el-tab-pane label="切片" name="chunks">
+            <div v-if="viewerChunks.length" class="viewer-meta text-muted">
+              共 {{ viewerChunkTotal }} 块，合计约 {{ viewerChunkTokens }} token
+            </div>
+            <el-table v-if="viewerChunks.length" :data="viewerChunks" size="small" max-height="600">
+              <el-table-column prop="chunkIndex" label="#" width="52" />
+              <el-table-column prop="strategy" label="策略" width="90" />
+              <el-table-column prop="charCount" label="字数" width="64" />
+              <el-table-column prop="tokenEstimate" label="token" width="70" />
+              <el-table-column prop="headingPath" label="所属小节" min-width="180" show-overflow-tooltip />
+              <el-table-column label="正文" min-width="360">
+                <template #default="{ row }">
+                  <div class="block-text">{{ row.passage }}</div>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-empty v-else description="还没有切片——发布后由索引管道切" />
+          </el-tab-pane>
+        </el-tabs>
+
+        <p v-if="viewerWarning" class="viewer-warning">{{ viewerWarning }}</p>
+      </div>
+    </el-drawer>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { kbDocApi } from '@/api'
-import type { KbPendingReviewRow } from '@/types'
+import type { KbBlockView, KbChunkView, KbPendingReviewRow } from '@/types'
 
-const router = useRouter()
 const loading = ref(false)
 const acting = ref('')
 const rows = ref<KbPendingReviewRow[]>([])
 const total = ref(0)
 const pageNum = ref(1)
 const pageSize = 20
+
+const viewerOpen = ref(false)
+const viewerLoading = ref(false)
+const viewerTab = ref<'blocks' | 'chunks'>('blocks')
+const viewerRow = ref<KbPendingReviewRow | null>(null)
+const viewerBlocks = ref<KbBlockView[]>([])
+const viewerBlockTotal = ref(0)
+const viewerChunks = ref<KbChunkView[]>([])
+const viewerChunkTotal = ref(0)
+const viewerChunkTokens = ref(0)
+const viewerWarning = ref('')
+const viewerStats = ref('')
+
+const viewerTitle = computed(() =>
+  viewerRow.value ? `看块：${viewerRow.value.title} v${viewerRow.value.docVersion}` : '看块'
+)
 
 const keyOf = (row: KbPendingReviewRow) => `${row.docId}-${row.docVersion}`
 
@@ -104,9 +177,43 @@ function onPageChange(page: number) {
   load()
 }
 
-function openDoc(row: KbPendingReviewRow) {
-  // 深链：文档页读到 docId 就自动打开抽屉，医生不必再在列表里找一遍
-  router.push({ path: '/ai/kb', query: { docId: String(row.docId), docVersion: String(row.docVersion) } })
+/**
+ * 打开「看块」抽屉：一次拉解析块与切片两个视图。
+ *
+ * <p>为什么不用深链跳 /ai/kb：那个页面属于知识库管理（`ai:kb:view` 但带上传/改块/发布按钮），
+ * 医生角色不在它的白名单里，跳过去会被路由守卫弹回工作台。审阅人要的是"看清楚这一版到底是什么样"，
+ * 只读抽屉刚好够，也不需要额外授权。</p>
+ */
+async function openDoc(row: KbPendingReviewRow) {
+  viewerRow.value = row
+  viewerOpen.value = true
+  viewerTab.value = 'blocks'
+  viewerLoading.value = true
+  viewerBlocks.value = []
+  viewerChunks.value = []
+  viewerWarning.value = ''
+  viewerStats.value = ''
+  try {
+    const [parse, chunks] = await Promise.all([
+      kbDocApi.preview(row.docId, row.docVersion, { limit: 200 }),
+      kbDocApi.chunkPreview(row.docId, row.docVersion, 200).catch(() => null)
+    ])
+    viewerBlocks.value = parse.blocks
+    viewerBlockTotal.value = parse.total
+    viewerWarning.value = parse.warnings.map((w) => w.message).join('；')
+    const stats = parse.stats
+    viewerStats.value = stats ? `${stats.blocks} 块 / ${stats.chars} 字 / ${stats.headings} 个标题` : ''
+    if (chunks) {
+      viewerChunks.value = chunks.chunks
+      viewerChunkTotal.value = chunks.total
+      viewerChunkTokens.value = chunks.totalTokens
+      if (!viewerWarning.value && chunks.warning) viewerWarning.value = chunks.warning
+    }
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '解析产物加载失败')
+  } finally {
+    viewerLoading.value = false
+  }
 }
 
 async function approve(row: KbPendingReviewRow) {
@@ -194,5 +301,32 @@ onMounted(load)
 .pager {
   margin-top: 12px;
   justify-content: flex-end;
+}
+.viewer-meta {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.viewer-tabs :deep(.el-tabs__content) {
+  padding-top: 4px;
+}
+/* 块/切片正文要保留原换行与缩进，否则表格与代码块会糊成一行 */
+.block-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #333;
+}
+.more {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.viewer-warning {
+  margin-top: 12px;
+  font-size: 12px;
+  color: #b88230;
 }
 </style>
