@@ -1152,7 +1152,10 @@ export interface KbChunkView {
   tokenEstimate: number
   charCount: number
   strategy: string
+  /** 列表用的短摘要（80 字以内）。 */
   preview: string
+  /** 完整切片正文——入库检索的就是它；审阅/调参要能展开看全。 */
+  passage: string
 }
 
 export interface KbChunkPreview {

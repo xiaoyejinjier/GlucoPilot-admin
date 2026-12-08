@@ -816,9 +816,20 @@ onMounted(async () => {
             <div v-if="chunks" class="parse-head">
               <span>共 <b>{{ chunks.total }}</b> 块</span>
               <span>合计约 {{ chunks.totalTokens }} token</span>
+              <span class="hint">点每行行首的箭头可以展开该切片的完整正文</span>
               <span v-if="chunks.warning" class="warn">{{ chunks.warning }}</span>
             </div>
             <el-table v-if="chunks" :data="chunks.chunks" v-loading="chunkLoading" size="small">
+              <el-table-column type="expand">
+                <template #default="{ row }">
+                  <div class="chunk-passage">
+                    <div class="chunk-passage-head">
+                      第 {{ row.chunkIndex }} 块 · {{ row.strategy }} · {{ row.charCount }} 字 · 约 {{ row.tokenEstimate }} token
+                    </div>
+                    <pre class="chunk-passage-body">{{ row.passage || '（这一块没有正文）' }}</pre>
+                  </div>
+                </template>
+              </el-table-column>
               <el-table-column prop="chunkIndex" label="#" width="56" />
               <el-table-column prop="strategy" label="策略" width="90" />
               <el-table-column prop="tokenEstimate" label="token" width="80" />
@@ -1081,5 +1092,25 @@ onMounted(async () => {
 .hint {
   margin-left: 8px;
   font-size: 12px;
+}
+
+/* 切片全文：pre 保留原换行/缩进，横向不换行会撑破抽屉，所以交给 pre-wrap */
+.chunk-passage {
+  padding: 12px 16px 12px 48px;
+  background: #f7f8fa;
+}
+.chunk-passage-head {
+  font-size: 12px;
+  color: var(--kt-muted);
+  margin-bottom: 6px;
+}
+.chunk-passage-body {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #333;
 }
 </style>
