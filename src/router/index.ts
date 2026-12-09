@@ -56,6 +56,7 @@ export const routes: RouteRecordRaw[] = [
       { path: 'user-service/messages', name: 'message-management', component: () => import('@/views/users/MessageManagementView.vue'), meta: { title: '信息管理', icon: 'ChatDotRound', roles: ['admin'], permission: 'user:manage', adminOnly: true } },
       { path: 'user-service/consultations', redirect: '/doctor-management/reviews' },
       { path: 'doctor-management/reviews', name: 'doctor-reviews', component: () => import('@/views/users/ConsultationManagementView.vue'), meta: { title: '医生审核', icon: 'DocumentChecked', permission: 'doctor:review:manage', adminOnly: true } },
+      { path: 'doctor-management/requests', name: 'consultation-requests', component: () => import('@/views/doctors/ConsultationRequestsView.vue'), meta: { title: '问诊管理', icon: 'ChatLineSquare', permission: 'doctor:case:manage', adminOnly: true } },
       { path: 'doctor-management/accounts', name: 'doctor-accounts', component: () => import('@/views/doctors/DoctorAccountsView.vue'), meta: { title: '医生账号', icon: 'User', permission: 'doctor:account:manage', adminOnly: true } },
       { path: 'doctor-management/withdrawals', name: 'doctor-withdrawals', component: () => import('@/views/doctors/WithdrawalManagementView.vue'), meta: { title: '提现审核', icon: 'Wallet', permission: 'doctor:withdrawal:manage', adminOnly: true, hidden: true, activeMenu: '/doctor-management/accounts' } },
       { path: 'doctor-management/workbench', name: 'doctor-workbench', component: () => import('@/views/doctors/DoctorPortalView.vue'), meta: { title: '接诊工作台', icon: 'Service', permission: 'doctor:workbench:view', doctorOnly: true } },
@@ -144,6 +145,7 @@ export const menuGroups: MenuGroup[] = [
     title: '医生管理', icon: 'Service', roles: ['admin', 'doctor'], alwaysExpand: true,
     children: [
       { path: '/doctor-management/reviews', title: '医生审核', icon: 'DocumentChecked', permission: 'doctor:review:manage', adminOnly: true },
+      { path: '/doctor-management/requests', title: '问诊管理', icon: 'ChatLineSquare', permission: 'doctor:case:manage', adminOnly: true },
       { path: '/doctor-management/accounts', title: '医生账号', icon: 'User', permission: 'doctor:account:manage', adminOnly: true },
       { path: '/doctor-management/withdrawals', title: '提现审核', icon: 'Wallet', permission: 'doctor:withdrawal:manage', adminOnly: true, hideWhenPermission: 'doctor:account:manage' },
       { path: '/doctor-management/workbench', title: '接诊工作台', icon: 'Service', permission: 'doctor:workbench:view', doctorOnly: true },
