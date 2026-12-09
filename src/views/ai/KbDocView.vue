@@ -538,7 +538,11 @@ async function archiveVersion() {
   const docId = detail.value?.doc.id
   if (!docId || !activeVersion.value) return
   try {
-    await ElMessageBox.confirm('下架会立刻让这一版从检索面消失（向量也会被清理），确认？', '下架', { type: 'warning' })
+    await ElMessageBox.confirm(
+      '下架是整篇下线：这篇文档所有已发布的版本会一起失效，向量也会被清理，不会回滚到旧版本。确认？',
+      '下架',
+      { type: 'warning' }
+    )
   } catch {
     return
   }
