@@ -1202,6 +1202,12 @@ export interface KbEvalRunRow {
   id: number
   runCode: string
   embedModel: string | null
+  /** 这一轮返回几条结果（V127 提列；老批次可能为 null）。 */
+  topK: number | null
+  /** 1 开 / 0 关 / null 未知（V128 之前的历史批次，当时没有记录）。 */
+  rerankEnabled: number | null
+  /** 送进重排提示词的候选条数；关重排时为 null。 */
+  rerankCandidates: number | null
   caseCount: number
   chunkCount: number
   /** 前 5 名命中率，0~1。 */

@@ -61,6 +61,26 @@ const statusType = computed(() => (status: string) => {
   return 'danger'
 })
 
+/**
+ * 重排状态列：`开 · 12` / `关` / `—`（未知）。
+ *
+ * <p>为什么未知要单独显示而不是当"关"：V128 之前的批次根本没记录过这件事，
+ * 把未知渲染成"关"会让「开/关重排」的对比凭空多出几轮错误的对照样本。</p>
+ */
+function rerankText(row: KbEvalRunRow) {
+  if (row.rerankEnabled === null || row.rerankEnabled === undefined) return '—'
+  if (row.rerankEnabled === 0) return '关'
+  return row.rerankCandidates ? `开 · ${row.rerankCandidates}` : '开'
+}
+
+function rerankHint(row: KbEvalRunRow) {
+  if (row.rerankEnabled === null || row.rerankEnabled === undefined) {
+    return '这轮没有记录重排状态（V128 之前的批次），不能当作"关"来参与对比'
+  }
+  if (row.rerankEnabled === 0) return '本轮关掉了重排，结果是纯 RRF 顺序'
+  return `本轮开启重排：候选 ${row.rerankCandidates ?? '?'} 条 → 结果 ${row.topK ?? '?'} 条`
+}
+
 const detailSummary = computed(() => {
   if (!detail.value) return null
   const results = detail.value.results || []
@@ -163,9 +183,16 @@ onMounted(() => loadRuns())
         <el-table-column label="开始时间" width="146">
           <template #default="{ row }">{{ timeText(row.startedAt) }}</template>
         </el-table-column>
-        <el-table-column prop="topK" label="topK" width="70" />
-        <el-table-column prop="caseCount" label="用例" width="64" />
-        <el-table-column prop="chunkCount" label="库内块" width="74" />
+        <el-table-column prop="topK" label="topK" width="64" />
+        <el-table-column label="重排" width="92">
+          <template #default="{ row }">
+            <el-tooltip :content="rerankHint(row)" placement="top">
+              <span :class="{ 'rerank-off': row.rerankEnabled === 0 }">{{ rerankText(row) }}</span>
+            </el-tooltip>
+          </template>
+        </el-table-column>
+        <el-table-column prop="caseCount" label="用例" width="60" />
+        <el-table-column prop="chunkCount" label="库内块" width="70" />
         <el-table-column label="Recall@5" width="92">
           <template #default="{ row }">
             <span :class="metricClass('recall', Number(row.recall5))">{{ pct(Number(row.recall5)) }}</span>
@@ -347,6 +374,9 @@ onMounted(() => loadRuns())
 }
 .metric-bad {
   color: #d64545;
+}
+.rerank-off {
+  color: #8a9099;
 }
 .detail-tip {
   margin: 12px 0 0;
