@@ -1,5 +1,6 @@
 import type {
   AccountStatus, AdminAccount, AppUser, Banner, DashboardStats, ExportTask, Feedback, FoodCategory, FoodItem,
+  FoodTag, FoodTagSavePayload,
   HealthArchive, MediaFile, News, NineSlotDayRow, NineSlotRecord, NineSlotResult, OperationLog, Role, SysConfig,
   UserCancellationTrace
 } from '@/types'
@@ -122,6 +123,8 @@ interface DBShape {
   media: MediaFile[]
   categories: FoodCategory[]
   foods: FoodItem[]
+  /** 成分属性标签字典（与后端 food_tag 同结构） */
+  foodTags: FoodTag[]
   feedback: Feedback[]
   exports: ExportTask[]
   config: SysConfig
@@ -222,6 +225,32 @@ function seed(): DBShape {
     { id: 10, name: '牛奶', categoryId: 5, categoryName: '奶类', carbs: 4.8, cal: 54, gi: 27, image: '/img/food-milk.svg', description: '纯牛奶 100ml', enabled: true, updatedAt: daysAgo(5) }
   ]
 
+  /** 与 V128 + V138 种子一致的六个内置标签；foodCount 在 listFoodTags 里实时算。 */
+  const foodTags: FoodTag[] = [
+    { id: 1, tagCode: 'ADDED_SUGAR', tagName: '添加糖', tagGroup: 'SUGAR', direction: 'RISK', priority: 10, copyTpl: '检测到添加糖（{foodNames}），这类成分常见于餐后上升较快的餐次。', enabled: true, foodCount: 0, suitabilityTier: 'HIGH', suitabilityAdviceText: null, builtIn: true },
+    { id: 2, tagCode: 'REFINED_CARB', tagName: '精制主食', tagGroup: 'CARB_QUALITY', direction: 'RISK', priority: 20, copyTpl: '检测到精制主食（{foodNames}），是餐后血糖上升的常见碳水来源。', enabled: true, foodCount: 0, suitabilityTier: 'HIGH', suitabilityAdviceText: null, builtIn: true },
+    { id: 3, tagCode: 'HIGH_STARCH_VEG', tagName: '高淀粉蔬菜', tagGroup: 'CARB_QUALITY', direction: 'RISK', priority: 30, copyTpl: '检测到高淀粉蔬菜（{foodNames}），这类成分是容易被忽略的主食级碳水。', enabled: true, foodCount: 0, suitabilityTier: 'MODERATE', suitabilityAdviceText: null, builtIn: true },
+    { id: 4, tagCode: 'FRIED', tagName: '油炸', tagGroup: 'FAT_PROTEIN', direction: 'RISK', priority: 40, copyTpl: '检测到油炸成分（{foodNames}），可能使餐后血糖延迟升高并持续较久。', enabled: true, foodCount: 0, suitabilityTier: 'HIGH', suitabilityAdviceText: null, builtIn: true },
+    { id: 5, tagCode: 'HIGH_FAT_PROTEIN', tagName: '高蛋白', tagGroup: 'FAT_PROTEIN', direction: 'NEUTRAL', priority: 50, copyTpl: '该餐含高蛋白成分（{foodNames}），可能解释餐后血糖延迟升高或持续偏高。', enabled: true, foodCount: 0, suitabilityTier: null, suitabilityAdviceText: null, builtIn: true },
+    { id: 6, tagCode: 'FIBER', tagName: '膳食纤维', tagGroup: 'FIBER', direction: 'POSITIVE', priority: 60, copyTpl: '该餐含膳食纤维（{foodNames}），有助于延缓餐后血糖上升。', enabled: true, foodCount: 0, suitabilityTier: null, suitabilityAdviceText: null, builtIn: true }
+  ]
+
+  // 给种子食物挂上人工标签，本地 mock 可直接验证 chip 展示与标签筛选
+  const seedTagCodes: Record<number, string[]> = {
+    1: ['REFINED_CARB'],
+    4: ['REFINED_CARB'],
+    5: ['HIGH_FAT_PROTEIN'],
+    7: ['FIBER']
+  }
+  foods.forEach((food) => {
+    const codes = seedTagCodes[food.id] || []
+    food.tagCodes = codes
+    food.tags = codes.map((code) => {
+      const tag = foodTags.find((t) => t.tagCode === code)!
+      return { tagCode: code, tagName: tag.tagName, direction: tag.direction as 'RISK' | 'NEUTRAL' | 'POSITIVE', enabled: tag.enabled }
+    })
+  })
+
   const feedback: Feedback[] = [
     { id: 1, userId: 3, userName: '陈师傅', type: '产品建议', content: '希望拍照估糖能区分“饭量大小”，我吃半碗和一碗估算应该不一样。', contact: '', status: 'received', reply: '', createdAt: '2026-09-19 09:12', processedAt: '' },
     { id: 2, userId: 6, userName: '刘姐', type: 'Bug问题', content: '九节点页面早餐后的图标点击没有反应，麻烦看下。', contact: '13800000006', status: 'done', reply: '已复现，正在修复该节点跳转问题。', createdAt: '2026-09-18 20:03', processedAt: '2026-09-19 10:00' },
@@ -251,7 +280,7 @@ function seed(): DBShape {
       { id: 2, username: 'editor01', password: 'editor123', nickname: '内容运营小慧', role: 'editor', status: 1, createdAt: '2026-08-05', lastLoginAt: daysAgo(1) },
       { id: 3, username: 'editor02', password: 'editor123', nickname: '运营-小科', role: 'editor', status: 1, createdAt: '2026-08-12', lastLoginAt: daysAgo(6) }
     ],
-    users, news, banners, media, categories, foods, feedback, exports, logs,
+    users, news, banners, media, categories, foods, foodTags, feedback, exports, logs,
     config: {
       glucose: { lowDanger: 3.9, warnStart: 7.8, dangerStart: 10 },
       text: {
@@ -271,6 +300,10 @@ function load(): DBShape {
     if (raw) {
       const saved = JSON.parse(raw) as DBShape
       const merged = { ...seed(), ...saved }
+      // 兼容新增标签字典之前保存在浏览器里的旧 Mock 数据。
+      if (!Array.isArray(merged.foodTags) || merged.foodTags.length === 0) {
+        merged.foodTags = seed().foodTags
+      }
       // 兼容新增 username 之前已经保存在浏览器里的旧 Mock 数据。
       merged.users = withCancelFixtures(
         (merged.users || []).map((user) => ({
@@ -482,12 +515,13 @@ export const api = {
     db.categories = db.categories.filter((x) => x.id !== id); persist()
   },
   async listFoods() { await delay(); return [...db.foods] },
-  async pageFoods(query: { pageNum: number; pageSize: number; keyword?: string; categoryId?: number; enabled?: boolean }) {
+  async pageFoods(query: { pageNum: number; pageSize: number; keyword?: string; categoryId?: number; enabled?: boolean; tagCode?: string }) {
     await delay()
     const rows = [...db.foods]
       .filter((food) => !query.keyword || food.name.includes(query.keyword))
       .filter((food) => !query.categoryId || food.categoryId === query.categoryId)
       .filter((food) => query.enabled === undefined || food.enabled === query.enabled)
+      .filter((food) => !query.tagCode || (food.tagCodes || []).includes(query.tagCode))
       .sort((a, b) => b.id - a.id)
     return pageOf(rows, query.pageNum, query.pageSize)
   },
@@ -495,11 +529,78 @@ export const api = {
     await delay()
     const i = db.foods.findIndex((x) => x.id === f.id)
     f.categoryName = db.categories.find((c) => c.id === f.categoryId)?.name || ''
+    // 与后端一致：tagCodes 以请求为准，回填展示名后返回
+    f.tags = (f.tagCodes || []).map((code) => {
+      const tag = db.foodTags.find((t) => t.tagCode === code)
+      return {
+        tagCode: code,
+        tagName: tag?.tagName || code,
+        direction: (tag?.direction || '') as 'RISK' | 'NEUTRAL' | 'POSITIVE',
+        enabled: tag ? tag.enabled : false
+      }
+    })
     if (i >= 0) { db.foods[i] = { ...db.foods[i], ...f, updatedAt: new Date().toLocaleString('zh-CN', { hour12: false }) } }
     else { f.id = ++seq; f.updatedAt = new Date().toLocaleString('zh-CN', { hour12: false }); db.foods.push(f) }
     persist(); return f
   },
   async removeFood(id: number) { await delay(); db.foods = db.foods.filter((x) => x.id !== id); persist() },
+
+  /* ------- 成分属性标签字典 ------- */
+  async listFoodTags(includeDisabled = false) {
+    await delay()
+    return db.foodTags
+      .filter((t) => includeDisabled || t.enabled)
+      .map((t) => ({
+        ...t,
+        foodCount: db.foods.filter((f) => (f.tagCodes || []).includes(t.tagCode)).length
+      }))
+      .sort((a, b) => a.priority - b.priority || a.id - b.id)
+  },
+  async createFoodTag(payload: FoodTagSavePayload) {
+    await delay()
+    if (db.foodTags.some((t) => t.tagCode === payload.tagCode)) throw new Error('标签编码已存在')
+    const tag: FoodTag = {
+      id: ++seq,
+      tagCode: payload.tagCode || '',
+      tagName: payload.tagName,
+      tagGroup: payload.tagGroup || 'CARB_QUALITY',
+      direction: payload.direction || 'NEUTRAL',
+      priority: payload.priority,
+      copyTpl: payload.copyTpl || null,
+      enabled: !!payload.enabled,
+      foodCount: 0,
+      suitabilityTier: (payload.suitabilityTier as FoodTag['suitabilityTier']) || null,
+      suitabilityAdviceText: payload.suitabilityAdviceText || null,
+      builtIn: false
+    }
+    db.foodTags.push(tag); persist(); return tag
+  },
+  async updateFoodTag(id: number, payload: FoodTagSavePayload) {
+    await delay()
+    const tag = db.foodTags.find((t) => t.id === id)
+    if (!tag) throw new Error('标签不存在')
+    tag.tagName = payload.tagName
+    tag.priority = payload.priority
+    tag.copyTpl = payload.copyTpl || null
+    if (payload.enabled !== undefined) tag.enabled = payload.enabled
+    persist(); return tag
+  },
+  async removeFoodTag(id: number) {
+    await delay()
+    const tag = db.foodTags.find((t) => t.id === id)
+    if (!tag) throw new Error('标签不存在')
+    if (tag.builtIn) throw new Error('内置标签编码不允许删除，请改为停用')
+    if (db.foods.some((f) => (f.tagCodes || []).includes(tag.tagCode))) throw new Error('该标签仍被食物引用，请先取消关联或改为停用')
+    db.foodTags = db.foodTags.filter((t) => t.id !== id); persist()
+  },
+  async saveFoodTagSuitability(id: number, tier: string | null, adviceText?: string | null) {
+    await delay()
+    const tag = db.foodTags.find((t) => t.id === id)
+    if (!tag) throw new Error('标签不存在')
+    tag.suitabilityTier = (tier as FoodTag['suitabilityTier']) || null
+    tag.suitabilityAdviceText = adviceText || null
+    persist(); return tag
+  },
 
   /* ------- 用户与服务 ------- */
   async listUsers() { await delay(); return [...db.users] },

@@ -286,6 +286,49 @@ export interface FoodItem {
   nutritionSource?: 'MANUAL' | 'AI_ESTIMATE' | 'AI_REVIEWED'
   sourceModel?: string | null
   reviewImage?: string | null // 只读：识别来源实拍预览，审核/上下架后保留，需运营鉴权
+  /** 人工属性标签编码，按字典 priority 升序 */
+  tagCodes?: string[]
+  /** 标签展示信息；含已停用标签，前端灰显 */
+  tags?: FoodTagBrief[]
+}
+
+/** 食物列表行内附带的标签展示信息 */
+export interface FoodTagBrief {
+  tagCode: string
+  tagName: string
+  direction: 'RISK' | 'NEUTRAL' | 'POSITIVE' | ''
+  enabled: boolean
+}
+
+/** 成分属性标签字典行 */
+export interface FoodTag {
+  id: number
+  tagCode: string
+  tagName: string
+  tagGroup: 'CARB_QUALITY' | 'SUGAR' | 'FAT_PROTEIN' | 'FIBER' | string
+  direction: 'RISK' | 'NEUTRAL' | 'POSITIVE' | string
+  priority: number
+  copyTpl?: string | null
+  enabled: boolean
+  foodCount: number
+  /** 对应 TAG 规则的适食档位；null 表示不参与判定 */
+  suitabilityTier?: 'LOW' | 'MODERATE' | 'HIGH' | null
+  suitabilityAdviceText?: string | null
+  /** 内置六个编码禁止删除，只能停用 */
+  builtIn: boolean
+}
+
+/** 标签字典更新/新建请求 */
+export interface FoodTagSavePayload {
+  tagCode?: string
+  tagName: string
+  tagGroup?: string
+  direction?: string
+  priority: number
+  copyTpl?: string | null
+  enabled?: boolean
+  suitabilityTier?: string | null
+  suitabilityAdviceText?: string | null
 }
 
 

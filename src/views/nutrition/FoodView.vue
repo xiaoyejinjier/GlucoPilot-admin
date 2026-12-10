@@ -13,7 +13,21 @@
     </div>
 
     <div class="food-layout">
-      <aside class="category-column">
+      <div class="sidebar-column">
+        <el-radio-group v-model="sidebarMode" size="small" class="sidebar-switch">
+          <el-radio-button value="category">分类</el-radio-button>
+          <el-radio-button value="tag">标签</el-radio-button>
+        </el-radio-group>
+        <TagSidebar
+          v-if="sidebarMode === 'tag'"
+          :items="foodTags"
+          :selected="filterTagCode"
+          @select="selectTag"
+          @create="openTag()"
+          @edit="openTag"
+          @delete="removeTag"
+        />
+        <aside v-else class="category-column">
         <div class="kt-card category-card">
           <div class="block-title flex-between">
             <span class="category-heading">食物分类 <span class="category-count">{{ categories.length }}</span></span>
@@ -48,7 +62,8 @@
             >查看全部食物</el-button
           >
         </div>
-      </aside>
+        </aside>
+      </div>
 
       <section class="food-column">
         <div class="kt-card food-card">
@@ -73,6 +88,21 @@
                 <el-option label="已上架" value="enabled" />
                 <el-option label="已下架" value="disabled" />
                 <el-option label="待审核" value="pending" />
+              </el-select>
+              <el-select
+                v-model="filterTagCode"
+                placeholder="属性标签"
+                clearable
+                filterable
+                class="tag-filter"
+                @change="search"
+              >
+                <el-option
+                  v-for="tag in foodTags"
+                  :key="tag.tagCode"
+                  :label="tag.enabled ? tag.tagName : `${tag.tagName}（已停用）`"
+                  :value="tag.tagCode"
+                />
               </el-select>
               <el-button type="primary" @click="search">查询</el-button>
               <el-button text @click="resetFilters">重置</el-button>
@@ -107,6 +137,27 @@
               </template>
             </el-table-column>
             <el-table-column prop="categoryName" label="分类" min-width="56" class-name="secondary-column" />
+            <el-table-column label="标签" min-width="132">
+              <template #default="{ row }">
+                <div v-if="(row.tags || []).length" class="tag-chips">
+                  <span
+                    v-for="tag in (row.tags || []).slice(0, 2)"
+                    :key="tag.tagCode"
+                    class="tag-chip"
+                    :class="[`chip-${(tag.direction || 'NEUTRAL').toLowerCase()}`, { 'is-off': !tag.enabled }]"
+                    :title="tag.enabled ? tag.tagName : `${tag.tagName}（已停用）`"
+                    >{{ tag.tagName }}</span
+                  >
+                  <span
+                    v-if="(row.tags || []).length > 2"
+                    class="tag-chip chip-more"
+                    :title="tagsTooltip(row.tags)"
+                    >+{{ (row.tags || []).length - 2 }}</span
+                  >
+                </div>
+                <span v-else class="tag-empty">—</span>
+              </template>
+            </el-table-column>
             <el-table-column label="营养来源" min-width="76">
               <template #default="{ row }">
                 <span
@@ -317,6 +368,31 @@
             </el-option>
           </el-select>
         </el-form-item>
+        <el-form-item label="属性标签">
+          <el-select
+            v-model="foodDialog.form.tagCodes"
+            multiple
+            collapse-tags
+            collapse-tags-tooltip
+            clearable
+            filterable
+            placeholder="不选表示该食物没有人工标签"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="tag in foodTags"
+              :key="tag.tagCode"
+              :label="tag.enabled ? tag.tagName : `${tag.tagName}（已停用）`"
+              :value="tag.tagCode"
+            >
+              <div class="tag-option">
+                <span class="tag-chip" :class="`chip-${(tag.direction || 'NEUTRAL').toLowerCase()}`">{{ tag.tagName }}</span>
+                <span class="tag-option-code">{{ tag.tagCode }}</span>
+              </div>
+            </el-option>
+          </el-select>
+          <span class="tag-hint">人工标签会覆盖自动规则结果，请勾选该食物适用的全部标签</span>
+        </el-form-item>
         <el-form-item label="碳水 g/100g"
           ><el-input-number v-model="foodDialog.form.carbs" :min="0" :precision="1"
         /></el-form-item>
@@ -423,6 +499,9 @@
         <el-button type="primary" @click="doImport">导入</el-button>
       </template>
     </el-dialog>
+
+    <!-- 标签字典编辑（二期改名/启停/排序，三期档位映射） -->
+    <TagDialog v-model="tagDialogVisible" :tag="editingTag" @saved="onTagSaved" />
   </div>
 </template>
 
@@ -437,7 +516,9 @@ import { foodImageApi } from "@/api/food-images";
 import { useAuthStore } from "@/stores/auth";
 import { refreshWorkReminders } from "@/utils/work-reminders";
 import FoodPhoto from "./FoodPhoto.vue";
-import type { FoodCategory, FoodItem } from "@/types";
+import TagSidebar from "./TagSidebar.vue";
+import TagDialog from "./TagDialog.vue";
+import type { FoodCategory, FoodItem, FoodTag } from "@/types";
 import {
   DEFAULT_FOOD_IMAGE,
   FOOD_IMAGE_OPTIONS,
@@ -459,6 +540,14 @@ const categoryImageUpload = ref<UploadInstance>();
 const uploadedImages = ref<Array<{ label: string; value: string }>>([]);
 const categories = ref<FoodCategory[]>([]);
 const foods = ref<FoodItem[]>([]);
+/** 左侧栏模式：分类 / 标签，两者互斥但共用同一列宽度 */
+const sidebarMode = ref<"category" | "tag">("category");
+/** 标签字典（含停用），列表 chip、筛选与服务端打标选项共用 */
+const foodTags = ref<FoodTag[]>([]);
+/** 当前按标签筛选的编码；空串表示未筛选 */
+const filterTagCode = ref("");
+const tagDialogVisible = ref(false);
+const editingTag = ref<FoodTag | null>(null);
 const keyword = ref("");
 const filterCategory = ref(0);
 const enabledFilter = ref("");
@@ -503,6 +592,7 @@ function formatFoodUpdatedAt(value?: string) {
 const appliedFilters = reactive<{
   keyword?: string;
   categoryId?: number;
+  tagCode?: string;
   enabled?: boolean;
   pendingReview?: boolean;
 }>({});
@@ -537,6 +627,7 @@ const foodDialog = reactive({
     enabled: true,
     updatedAt: "",
     nutritionSource: "MANUAL" as FoodItem["nutritionSource"],
+    tagCodes: [] as string[],
   },
 });
 const importVisible = ref(false);
@@ -628,6 +719,20 @@ async function loadCategories() {
   }
 }
 
+/** 标签列被折叠时的完整名称提示。 */
+function tagsTooltip(tags?: Array<{ tagName: string }>) {
+  return (tags || []).map((tag) => tag.tagName).join("、");
+}
+
+/** 加载标签字典：含停用项，便于列表灰显与编辑弹窗回填。 */
+async function loadTags() {
+  try {
+    foodTags.value = await api.listFoodTags(true);
+  } catch (error) {
+    ElMessage.error((error as Error).message || "加载属性标签失败");
+  }
+}
+
 async function load() {
   const requestId = ++latestFoodRequest;
   const query = { pageNum: page.pageNum, pageSize: page.pageSize, ...appliedFilters };
@@ -654,6 +759,7 @@ async function load() {
 onMounted(async () => {
   if (route.query.review === "pending") setPendingReviewFilters();
   loadCategories();
+  loadTags();
   await nextTick();
   if (pageDisposed) return;
   if (!manualPageSize.value) page.pageSize = measurePageSize() ?? page.pageSize;
@@ -681,6 +787,7 @@ function search() {
   Object.assign(appliedFilters, {
     keyword: keyword.value.trim() || undefined,
     categoryId: filterCategory.value || undefined,
+    tagCode: filterTagCode.value || undefined,
     enabled: ["enabled", "disabled"].includes(enabledFilter.value) ? enabledFilter.value === "enabled" : undefined,
     pendingReview: enabledFilter.value === "pending" ? true : undefined,
   });
@@ -691,9 +798,10 @@ function search() {
 function setPendingReviewFilters() {
   keyword.value = "";
   filterCategory.value = 0;
+  filterTagCode.value = "";
   enabledFilter.value = "pending";
   page.pageNum = 1;
-  Object.assign(appliedFilters, { keyword: undefined, categoryId: undefined, enabled: undefined, pendingReview: true });
+  Object.assign(appliedFilters, { keyword: undefined, categoryId: undefined, tagCode: undefined, enabled: undefined, pendingReview: true });
 }
 
 watch(() => [route.query.review, route.query.reminder], () => {
@@ -707,12 +815,43 @@ function resetFilters() {
   keyword.value = "";
   enabledFilter.value = "";
   filterCategory.value = 0;
+  filterTagCode.value = "";
   search();
 }
 
 function selectCategory(categoryId: number) {
   filterCategory.value = categoryId;
   search();
+}
+
+/** 左侧标签点选：与分类筛选并存，可组合过滤。 */
+function selectTag(tagCode: string) {
+  filterTagCode.value = tagCode;
+  if (tagCode) sidebarMode.value = "tag";
+  search();
+}
+
+function openTag(tag?: FoodTag) {
+  editingTag.value = tag ?? null;
+  tagDialogVisible.value = true;
+}
+
+async function removeTag(tag: FoodTag) {
+  try {
+    await api.removeFoodTag(tag.id);
+    ElMessage.success("已删除");
+    if (filterTagCode.value === tag.tagCode) filterTagCode.value = "";
+    await loadTags();
+    await load();
+  } catch (error) {
+    ElMessage.warning((error as Error).message || "删除失败");
+  }
+}
+
+/** 字典保存后重新拉取：名称/停用状态会同时影响列表 chip 与筛选选项。 */
+async function onTagSaved() {
+  await loadTags();
+  await load();
 }
 
 function changeSize(size: number) {
@@ -822,7 +961,7 @@ async function removeCategory(c: FoodCategory) {
 function openFood(f?: FoodItem) {
   imageManuallySelected.value = false;
   if (f) {
-    foodDialog.form = { ...f, image: f.image || "", reviewImage: f.reviewImage || "", nutritionSource: f.nutritionSource || "MANUAL" };
+    foodDialog.form = { ...f, image: f.image || "", reviewImage: f.reviewImage || "", nutritionSource: f.nutritionSource || "MANUAL", tagCodes: [...(f.tagCodes || [])] };
   } else {
     const category =
       categories.value.find((item) => item.id === filterCategory.value) ||
@@ -841,6 +980,7 @@ function openFood(f?: FoodItem) {
       enabled: true,
       updatedAt: "",
       nutritionSource: "MANUAL",
+      tagCodes: [],
     };
   }
   foodDialog.visible = true;
@@ -1321,5 +1461,85 @@ async function doImport() {
     min-width: 0;
     margin-bottom: 0;
   }
+}
+
+/* ---------- 属性标签：左侧切换、列表 chip、编辑弹窗选项 ---------- */
+.sidebar-column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+.sidebar-switch {
+  flex: none;
+  align-self: flex-start;
+}
+.sidebar-column .category-column {
+  flex: 1;
+}
+.tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.tag-chip {
+  display: inline-block;
+  max-width: 92px;
+  padding: 1px 6px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #46604f;
+  background: #eef4f0;
+  border: 1px solid #e0eae3;
+  border-radius: 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip-risk {
+  color: #9c4a25;
+  background: #fdf1eb;
+  border-color: #f6ded1;
+}
+.chip-positive {
+  color: #2e6b49;
+  background: #eaf6ef;
+  border-color: #d8ecdf;
+}
+.tag-chip.is-off {
+  color: #98a49c;
+  background: #f5f7f5;
+  border-style: dashed;
+  text-decoration: line-through;
+}
+.chip-more {
+  color: #7d8b83;
+  background: #f4f7f5;
+}
+.tag-empty {
+  color: #b6c1ba;
+}
+.tag-hint {
+  display: block;
+  width: 100%;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #97a49b;
+}
+.tag-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tag-option-code {
+  font-size: 12px;
+  color: #a6b1aa;
+}
+.tag-filter {
+  width: 150px;
 }
 </style>
