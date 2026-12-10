@@ -94,7 +94,7 @@ function tagTitle(tag: FoodTag) {
   width: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 16px 12px;
+  padding: var(--kt-space-page);
   box-sizing: border-box;
   border-color: #e5ebe7;
   border-radius: 14px;
@@ -104,7 +104,7 @@ function tagTitle(tag: FoodTag) {
   flex: none;
   padding: 0 6px;
   margin-bottom: 12px;
-  font-size: 16px;
+  font-size: var(--kt-font-section-title);
 }
 .tag-heading {
   display: inline-flex;
