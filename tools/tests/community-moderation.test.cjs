@@ -8,14 +8,14 @@ const deferred = () => {let resolve;const promise = new Promise(r=>{resolve=r});
 const report={id:'9',target_type:'ARTICLE',target_id:'7',reason:'MISINFORMATION',details:'内容存在问题',state:'OPEN',reporter_id:'2',target_content:'被举报的文章正文'}
 const article={id:'7',title:'投稿文章',source:'COMMUNITY',author:{nickname:'用户小明',key:'u2'},state:'PENDING_ADMIN',revision:3,aiVerdict:'PASS',body:'文章正文',tags:[]}
 function page(options={}) {
-  const state={calls:[],warnings:[],successes:[],errors:[],reminderRefreshes:0,watchers:[],routes:[]}, route={path:options.path || '/content/community',query:{}}
+  const state={calls:[],warnings:[],successes:[],errors:[],reminderRefreshes:0,watchers:[],routes:[],confirmations:[]}, route={path:options.path || '/content/community',query:{}}
   const auth={role:options.role || 'admin',hasPermission:()=>options.permission !== false}
   const defaults={articles:async()=>({records:[article],total:1}),reports:async()=>({records:[report],total:1}),article:async()=>({...article}),review:async()=>({...article,state:'PUBLISHED'}),resolve:async()=>({}),...options.api}
   const api=new Proxy({}, {get:(_t,key)=>(...args)=>{state.calls.push({key,args});return defaults[key](...args)}})
   const deps={
     vue:{ref:v=>({value:v}),computed:get=>({get value(){return get()}}),watch:(get,callback,opts)=>{state.watchers.push({get,callback});if(opts?.immediate)callback()},onBeforeUnmount(){}},
     'vue-router':{useRoute:()=>route,useRouter:()=>({push:value=>state.routes.push(value)})},
-    'element-plus':{ElMessage:{warning:v=>state.warnings.push(v),success:v=>state.successes.push(v),error:v=>state.errors.push(v)},ElMessageBox:{confirm:options.confirm || (async()=>true)}},
+    'element-plus':{ElMessage:{warning:v=>state.warnings.push(v),success:v=>state.successes.push(v),error:v=>state.errors.push(v)},ElMessageBox:{confirm:(...args)=>{state.confirmations.push(args);return (options.confirm || (async()=>true))(...args)}}},
     '@element-plus/icons-vue':{}, '@/api':{api:{setNewsStatus:async(...args)=>{state.calls.push({key:'setNewsStatus',args})},removeNews:async(...args)=>{state.calls.push({key:'removeNews',args})}}}, '@/api/community':{communityApi:api}, '@/stores/auth':{useAuthStore:()=>auth}, '@/utils/work-reminders':{refreshWorkReminders:()=>state.reminderRefreshes++}
   }
   const script=parse(fs.readFileSync(path.join(root,'src/views/content/CommunityReviewView.vue'),'utf8')).descriptor.scriptSetup.content
@@ -35,6 +35,28 @@ test('管理员能读取举报原文并提交带原因的精确处理，空说�
   const call=p.state.calls.find(c=>c.key==='resolve');assert.deepEqual(call.args,['9','HIDE_ARTICLE','核查后确认内容存在误导'])
   assert.equal(p.drawer.value,false);assert.equal(p.state.successes.length,1)
   assert.equal(p.state.reminderRefreshes,1)
+  assert.ok(p.state.confirmations[0][0].includes('立即下架'))
+  assert.ok(p.state.successes[0].includes('文章已下架'))
+  assert.equal(p.state.calls.filter(c=>['review','setNewsStatus'].includes(c.key)).length,0)
+})
+
+test('举报下架取消或接口失败保留处理内容，不宣称成功、不清除待办',async()=>{
+  const cancel=page({path:'/content/community-reports',confirm:async()=>{throw new Error('cancel')}});await flush()
+  cancel.openReport(report);cancel.resolution.value='HIDE_ARTICLE';cancel.note.value='核查后的处理说明';await cancel.resolveReport()
+  assert.equal(cancel.state.calls.filter(c=>c.key==='resolve').length,0)
+  assert.equal(cancel.drawer.value,true);assert.equal(cancel.note.value,'核查后的处理说明');assert.equal(cancel.saving.value,false)
+  const failed=page({path:'/content/community-reports',api:{resolve:async()=>{throw new Error('下架失败，请重试')}}});await flush()
+  failed.openReport(report);failed.resolution.value='HIDE_ARTICLE';failed.note.value='保留这份处理说明';await failed.resolveReport()
+  assert.equal(failed.state.successes.length,0);assert.equal(failed.state.reminderRefreshes,0)
+  assert.equal(failed.drawer.value,true);assert.equal(failed.note.value,'保留这份处理说明');assert.equal(failed.saving.value,false)
+})
+
+test('不成立及其他处理不会提示文章已下架',async()=>{
+  const p=page({path:'/content/community-reports'});await flush()
+  for(const action of ['DISMISS','RESOLVE']){p.openReport(report);p.resolution.value=action;p.note.value='已核查并记录处理结果';await p.resolveReport()}
+  assert.equal(p.state.calls.filter(c=>c.key==='resolve').length,2)
+  assert.ok(p.state.successes.every(message=>!message.includes('文章已下架')))
+  assert.ok(p.state.confirmations.every(args=>!args[0].includes('立即下架')))
 })
 
 test('文章管理默认读取全部状态与来源，按发布人搜索时回到第一页',async()=>{

@@ -214,8 +214,21 @@ async function resolveReport() {
   if (!note.value.trim()) return ElMessage.warning('请填写处理说明')
   const report = selectedReport.value, action = resolution.value, resolutionNote = note.value.trim()
   saving.value = true
-  try { await ElMessageBox.confirm('确认保存并将处理说明反馈给举报人？', '处理举报', {type:'warning'}) } catch { saving.value = false; return }
-  try { if (!canReview.value) return; await communityApi.resolve(report.id,action,resolutionNote); refreshWorkReminders(); drawer.value = false; ElMessage.success('处理结果已保存，举报人将收到反馈提醒'); await load() }
+  const confirmation = action === 'HIDE_ARTICLE'
+    ? '确认处理举报并立即下架该文章？文章将不再公开展示，处理说明会反馈给举报人。'
+    : '确认保存并将处理说明反馈给举报人？'
+  try { await ElMessageBox.confirm(confirmation, '处理举报', {type:'warning'}) } catch { saving.value = false; return }
+  try {
+    if (!canReview.value) return
+    // 下架与举报结论由这一个后端事务完成，成功后无需再请求文章下架接口。
+    await communityApi.resolve(report.id,action,resolutionNote)
+    refreshWorkReminders()
+    drawer.value = false
+    ElMessage.success(action === 'HIDE_ARTICLE'
+      ? '举报已处理，文章已下架，举报人将收到反馈提醒'
+      : '处理结果已保存，举报人将收到反馈提醒')
+    await load()
+  }
   catch (e) { ElMessage.error((e as Error).message || '处理失败，请重试') }
   finally { saving.value = false }
 }
