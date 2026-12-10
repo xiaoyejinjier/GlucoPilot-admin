@@ -1,13 +1,13 @@
 <template>
-  <div class="page-wrap">
-    <div class="head">
-      <div class="head-left">
-        <h2 class="page-title">提示词管理</h2>
-        <span class="text-muted head-tip">
+  <div class="page-wrap admin-page">
+    <div class="head admin-page-header admin-page-header--row">
+      <div class="head-left admin-heading-copy">
+        <h2 class="page-title admin-page-title">提示词管理</h2>
+        <span class="text-muted head-tip admin-page-description">
           草稿可原地修改；已启用版本不会被原地改，保存时后端自动追加一个新版本（旧版本保留用于回滚）
         </span>
       </div>
-      <div class="ops">
+      <div class="ops admin-page-actions">
         <el-button :icon="Refresh" :loading="loading" @click="load()">刷新</el-button>
         <el-button type="primary" :icon="Plus" :disabled="!canManage || !activeScene" @click="openCreate()">
           新建版本
@@ -737,12 +737,6 @@ async function copyText(text: string) {  try {
 </script>
 
 <style scoped>
-.head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-.head-left { display: flex; align-items: baseline; gap: 10px; }
-.page-title { margin: 0; font-size: 18px; }
-.head-tip { font-size: 12px; }
-.ops { display: flex; gap: 8px; }
-
 .prompt-layout { display: flex; gap: 12px; align-items: flex-start; }
 .scene-pane { width: 264px; flex: none; display: flex; flex-direction: column; position: sticky; top: 12px; }
 .pane-title { font-size: 14px; font-weight: 600; margin-bottom: 8px; }

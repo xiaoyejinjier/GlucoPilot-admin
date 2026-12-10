@@ -67,8 +67,8 @@ onBeforeUnmount(()=>{alive=false;epoch++;rows.value=[];selected.value=null;form.
 </script>
 
 <template>
-  <div class="page-wrap paginated-page">
-    <div class="head"><div><h2 class="page-title">医生账号</h2><p class="text-muted">管理医生后台身份，查看对应提现记录。</p></div><div class="actions"><el-button v-if="canViewWithdrawals" @click="openWithdrawals()"><NavigationArrow />提现审核</el-button><el-button :icon="Setting" @click="openPermissions">医生功能权限</el-button><el-button :icon="Refresh" @click="load">刷新</el-button></div></div>
+  <div class="page-wrap paginated-page admin-page">
+    <div class="head admin-page-header admin-page-header--row"><div class="admin-heading-copy"><h2 class="page-title admin-page-title">医生账号</h2><p class="text-muted admin-page-description">管理医生后台身份，查看对应提现记录。</p></div><div class="actions admin-page-actions"><el-button v-if="canViewWithdrawals" @click="openWithdrawals()"><NavigationArrow />提现审核</el-button><el-button :icon="Setting" @click="openPermissions">医生功能权限</el-button><el-button :icon="Refresh" @click="load">刷新</el-button></div></div>
     <div class="kt-card paginated-card">
       <el-alert title="医生不能访问现有管理员业务。功能授权与系统角色、菜单管理共用同一套权限数据。" type="info" :closable="false" show-icon class="mb16" />
       <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
@@ -94,5 +94,5 @@ onBeforeUnmount(()=>{alive=false;epoch++;rows.value=[];selected.value=null;form.
   </div>
 </template>
 <style scoped>
-.head{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:16px}.page-title{margin:0 0 8px;font-size:22px}.head p{margin:0;line-height:1.7}.actions{display:flex;flex-wrap:wrap;gap:8px}.actions :deep(.el-button+.el-button){margin-left:0}.feature{display:flex;margin:14px 0}@media(max-width:900px){.head{align-items:flex-start;flex-direction:column}}
+.actions :deep(.el-button+.el-button){margin-left:0}.feature{display:flex;margin:14px 0}@media(max-width:900px){.head{align-items:flex-start;flex-direction:column}}
 </style>

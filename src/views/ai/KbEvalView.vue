@@ -148,10 +148,10 @@ onMounted(() => loadRuns())
 </script>
 
 <template>
-  <div class="page-wrap">
-    <div class="head">
-      <h2 class="page-title">知识库评测</h2>
-      <p class="description">
+  <div class="page-wrap admin-page">
+    <div class="head admin-page-header">
+      <h2 class="page-title admin-page-title">知识库评测</h2>
+      <p class="description admin-page-description">
         只评检索层：召回到没召回到、排得靠不靠前、引用有没有越界。答案生成不在这里评（需要裁判模型，噪声大且贵）。
         每轮会落一行批次，指标留档，方便把「改切片参数前后」「开/关重排」「topK 3 与 5」并排比较。
         注意越界率的分母是「写了白名单的题」，不限文档的题不计入，也不要用它和 Recall 直接比大小。
@@ -159,7 +159,7 @@ onMounted(() => loadRuns())
     </div>
 
     <el-card class="kt-card">
-      <div class="toolbar">
+      <div class="toolbar admin-toolbar">
         <div class="toolbar-left">
           <span class="toolbar-label">返回条数</span>
           <el-select v-model="topK" class="topk-select" :disabled="running">
@@ -279,29 +279,12 @@ onMounted(() => loadRuns())
 
 <style scoped>
 .page-wrap {
-  padding: 16px;
-}
-.head {
-  margin-bottom: 16px;
-}
-.page-title {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: 600;
-  color: #1f2329;
-}
-.description {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.7;
-  color: #8a9099;
+  padding: var(--kt-space-page);
 }
 .toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
 }
 .toolbar-left {
   display: flex;

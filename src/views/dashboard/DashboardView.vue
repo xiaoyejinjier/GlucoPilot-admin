@@ -1,12 +1,12 @@
 <template>
-  <div class="page-wrap dashboard-page">
-    <header class="dashboard-head">
-      <div>
+  <div class="page-wrap dashboard-page admin-page">
+    <header class="dashboard-head admin-page-header admin-page-header--row">
+      <div class="admin-heading-copy">
         <div class="dashboard-title">
-          <h2 class="page-title">数据看板</h2>
+          <h2 class="page-title admin-page-title">数据看板</h2>
           <el-tag v-if="adminConfig.useMock" type="warning" size="small">演示数据</el-tag>
         </div>
-        <p class="text-muted">控糖健康管理系统运营概览 · 按北京时间统计</p>
+        <p class="text-muted admin-page-description">控糖健康管理系统运营概览 · 按北京时间统计</p>
         <p v-if="stats" class="dashboard-updated">更新于 {{ updatedLabel }}</p>
       </div>
       <el-button :icon="Refresh" :loading="loading" :disabled="loading" @click="load">刷新数据</el-button>
@@ -34,19 +34,19 @@
         <div class="dashboard-main">
           <section class="kt-card">
             <div class="chart-head">
-              <h3>近14天记录趋势</h3>
+              <h3 class="admin-section-title">近14天记录趋势</h3>
               <span class="chart-caption">{{ stats.rangeStart }} 至 {{ stats.rangeEnd }}</span>
             </div>
             <EChart :option="trendOption" height="340px" />
           </section>
           <div class="dashboard-details">
             <section class="kt-card">
-              <div class="chart-head"><h3>已发布文章频道分布</h3></div>
+              <div class="chart-head"><h3 class="admin-section-title">已发布文章频道分布</h3></div>
               <EChart v-if="hasChannels" :option="channelOption" height="300px" />
               <el-empty v-else description="暂无已发布文章" :image-size="76" />
             </section>
             <section class="kt-card">
-              <div class="chart-head"><h3>九时段记录量</h3><span class="chart-caption">近14天 · 实测血糖与饮食</span></div>
+              <div class="chart-head"><h3 class="admin-section-title">九时段记录量</h3><span class="chart-caption">近14天 · 实测血糖与饮食</span></div>
               <EChart v-if="hasNodes" :option="nodeOption" height="300px" />
               <el-empty v-else description="近14天暂无记录" :image-size="76" />
             </section>
@@ -54,13 +54,13 @@
         </div>
         <aside class="dashboard-side">
           <section class="kt-card">
-            <div class="chart-head"><h3>用户血糖达标率分布</h3></div>
+            <div class="chart-head"><h3 class="admin-section-title">用户血糖达标率分布</h3></div>
             <p class="chart-caption compliance-caption">近14天有实测记录的用户，统计范围为 3.9 ≤ 血糖 &lt; 7.8 mmol/L</p>
             <EChart v-if="hasCompliance" :option="complianceOption" height="300px" />
             <el-empty v-else description="近14天暂无实测血糖" :image-size="76" />
           </section>
           <section class="kt-card">
-            <div class="chart-head"><h3>运营提示</h3></div>
+            <div class="chart-head"><h3 class="admin-section-title">运营提示</h3></div>
             <ul class="tips">
               <li v-if="stats.content.feedbackPending">有 {{ formatCount(stats.content.feedbackPending) }} 条反馈待回复。</li>
               <li v-else>当前反馈均已回复。</li>
@@ -171,10 +171,7 @@ const nodeOption = computed<EChartsOption>(() => ({
 </script>
 
 <style scoped>
-.dashboard-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 22px; }
 .dashboard-title { display: flex; align-items: center; gap: 12px; }
-.page-title { margin: 0; font-size: 22px; }
-.dashboard-head p { margin: 10px 0 0; }
 .dashboard-updated, .chart-caption { color: var(--kt-muted); font-size: 12px; line-height: 1.7; }
 .dashboard-error { margin-bottom: 18px; }
 .dashboard-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
@@ -198,6 +195,5 @@ const nodeOption = computed<EChartsOption>(() => ({
 @media (max-width: 720px) {
   .dashboard-head { align-items: center; }
   .dashboard-stats, .dashboard-details, .dashboard-side { grid-template-columns: 1fr; }
-  .dashboard-head .text-muted { font-size: 12px; }
 }
 </style>

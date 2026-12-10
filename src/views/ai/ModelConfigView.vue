@@ -1,13 +1,13 @@
 <template>
-  <div class="page-wrap">
-    <div class="head">
-      <div class="head-left">
-        <h2 class="page-title">AI 模型配置</h2>
-        <span class="text-muted head-tip">
+  <div class="page-wrap admin-page">
+    <div class="head admin-page-header admin-page-header--row">
+      <div class="head-left admin-heading-copy">
+        <h2 class="page-title admin-page-title">AI 模型配置</h2>
+        <span class="text-muted head-tip admin-page-description">
           数据库中的配置优先于环境变量/yaml 生效；密钥只在服务端保存，管理端仅展示掩码
         </span>
       </div>
-      <div class="ops">
+      <div class="ops admin-page-actions">
         <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
         <el-button type="primary" :icon="Plus" :disabled="!canManage" @click="openDialog()">新增模型</el-button>
       </div>
@@ -31,7 +31,7 @@
         </template>
       </el-alert>
 
-      <div class="filter mb12">
+      <div class="filter mb12 admin-toolbar">
         <el-input
           v-model="keyword"
           placeholder="搜索模型编码 / 名称 / endpoint"
@@ -805,11 +805,6 @@ async function setDefaultRow(row: AiModelRow) {
 </script>
 
 <style scoped>
-.head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-.head-left { display: flex; align-items: baseline; gap: 10px; }
-.page-title { margin: 0; font-size: 18px; }
-.head-tip { font-size: 12px; }
-.ops { display: flex; gap: 8px; }
 .filter { display: flex; justify-content: space-between; align-items: center; }
 .code-cell { display: flex; align-items: center; gap: 6px; }
 .key-cell { display: flex; align-items: center; gap: 6px; }

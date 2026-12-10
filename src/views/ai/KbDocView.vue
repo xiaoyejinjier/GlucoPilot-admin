@@ -608,17 +608,17 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="page-wrap kb-page">
-    <div class="head">
-      <h2 class="page-title">AI 知识库</h2>
-      <p class="text-muted description">
+  <div class="page-wrap kb-page admin-page">
+    <div class="head admin-page-header">
+      <h2 class="page-title admin-page-title">AI 知识库</h2>
+      <p class="text-muted description admin-page-description">
         知识库内容只有「发布」之后才会进入检索：上传原文 → 解析预览 → 块级修订 → 提交 → 医生通过 → 发布入库（落索引任务）。
         正文只能一块一块改，每次都要写理由——审计读的就是这句话。
       </p>
     </div>
 
     <el-card class="kt-card" shadow="never">
-      <div class="toolbar">
+      <div class="toolbar admin-toolbar">
         <el-select v-model="query.category" placeholder="全部类目" clearable style="width: 140px">
           <el-option label="医学知识" value="MEDICAL" />
           <el-option label="产品说明书" value="PRODUCT" />
@@ -1001,9 +1001,7 @@ onMounted(async () => {
 <style scoped>
 .toolbar {
   display: flex;
-  gap: 8px;
   align-items: center;
-  margin-bottom: 12px;
   flex-wrap: wrap;
 }
 .spacer {

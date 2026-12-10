@@ -1,8 +1,8 @@
 <template>
-  <div class="page-wrap">
-    <div class="head">
-      <h2 class="page-title">系统参数</h2>
-      <div>
+  <div class="page-wrap admin-page">
+    <div class="head admin-page-header admin-page-header--row">
+      <h2 class="page-title admin-page-title">系统参数</h2>
+      <div class="admin-page-actions">
         <el-button :icon="RefreshLeft" @click="load">重置为当前配置</el-button>
         <el-button type="primary" :icon="Check" :loading="saving" @click="save">保存配置</el-button>
       </div>
@@ -113,8 +113,6 @@ async function save() {
 </script>
 
 <style scoped>
-.head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-.page-title { margin: 0; font-size: 18px; }
 .block-title { font-weight: 600; margin-bottom: 12px; }
 .desc { font-size: 12px; margin-top: 0; }
 .switches { display: flex; gap: 20px; }

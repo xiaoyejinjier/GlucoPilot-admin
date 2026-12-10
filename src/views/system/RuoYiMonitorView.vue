@@ -1,7 +1,7 @@
 <template>
-  <div class="page-wrap">
-    <div class="head">
-      <div><h2 class="page-title">{{ config.title }}</h2><p class="text-muted description">{{ config.description }}</p></div>
+  <div class="page-wrap admin-page">
+    <div class="head admin-page-header admin-page-header--row">
+      <div class="admin-heading-copy"><h2 class="page-title admin-page-title">{{ config.title }}</h2><p class="text-muted description admin-page-description">{{ config.description }}</p></div>
       <el-button :icon="Refresh" @click="load">刷新</el-button>
     </div>
     <div class="kt-card" v-loading="loading">
@@ -90,6 +90,5 @@ watch(() => config.value.resource, () => {
 </script>
 
 <style scoped>
-.head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; }
-.page-title { margin: 0; font-size: 18px; }.description { margin: 6px 0 0; font-size: 13px; }.mb12 { margin-bottom: 12px; }
+.mb12 { margin-bottom: 12px; }
 </style>

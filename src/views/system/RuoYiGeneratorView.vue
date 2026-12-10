@@ -1,7 +1,7 @@
 <template>
-  <div class="page-wrap">
-    <div class="head">
-      <div><h2 class="page-title">代码生成</h2><p class="text-muted description">从当前数据库同步元数据，并预览受控的实体与控制器模板；生成结果不会自动写入生产代码。</p></div>
+  <div class="page-wrap admin-page">
+    <div class="head admin-page-header admin-page-header--row">
+      <div class="admin-heading-copy"><h2 class="page-title admin-page-title">代码生成</h2><p class="text-muted description admin-page-description">从当前数据库同步元数据，并预览受控的实体与控制器模板；生成结果不会自动写入生产代码。</p></div>
       <el-button :icon="Refresh" @click="load">刷新数据表</el-button>
     </div>
     <div class="kt-card" v-loading="loading">
@@ -62,7 +62,6 @@ onMounted(load)
 </script>
 
 <style scoped>
-.head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; gap: 16px; }
-.page-title { margin: 0; font-size: 18px; }.description { margin: 6px 0 0; font-size: 13px; }.mb12 { margin-bottom: 12px; }
+.mb12 { margin-bottom: 12px; }
 pre { max-height: 60vh; overflow: auto; margin: 0; padding: 16px; border-radius: 6px; background: #f5f7fa; color: #303133; font: 12px/1.55 Consolas, Monaco, monospace; white-space: pre; }
 </style>

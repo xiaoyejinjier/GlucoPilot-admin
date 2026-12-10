@@ -1,8 +1,8 @@
 <template>
-  <div class="page-wrap">
-    <div class="head mb16">
+  <div class="page-wrap admin-page">
+    <div class="head mb16 admin-page-header admin-page-header--row">
       <el-button :icon="ArrowLeft" @click="$router.push('/content/community')">返回列表</el-button>
-      <h2 class="page-title">{{ isEdit ? '编辑官方文章' : '新建官方文章' }}</h2>
+      <h2 class="page-title admin-page-title">{{ isEdit ? '编辑官方文章' : '新建官方文章' }}</h2>
       <el-button type="primary" :loading="saving" @click="save('draft')">{{ isEdit ? '保存' : '存为草稿' }}</el-button>
       <el-button type="success" :loading="saving" @click="save('published')">保存并发布</el-button>
     </div>
@@ -505,8 +505,7 @@ async function save(status: NewsStatus) {
 </script>
 
 <style scoped>
-.head { display: flex; align-items: center; gap: 14px; }
-.page-title { margin: 0; font-size: 18px; flex: 1; }
+.page-title { flex: 1; }
 .block-title { font-weight: 600; margin-bottom: 10px; }
 .cover-box { width: 100%; height: 150px; border: 1px dashed var(--kt-line); border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #fafafa; margin-bottom: 10px; }
 .cover-img { width: 100%; height: 100%; object-fit: cover; }

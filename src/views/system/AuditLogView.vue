@@ -1,14 +1,14 @@
 <template>
-  <div class="page-wrap paginated-page">
-    <div class="head">
-      <h2 class="page-title">AI 审计日志</h2>
+  <div class="page-wrap paginated-page admin-page">
+    <div class="head admin-page-header admin-page-header--row">
+      <h2 class="page-title admin-page-title">AI 审计日志</h2>
       <span class="text-muted">
         记录管理端对 AI 长期记忆等敏感数据的操作留痕；本页只读，不提供修改与删除
       </span>
     </div>
 
     <div class="kt-card paginated-card">
-      <div class="filter mb12">
+      <div class="filter mb12 admin-toolbar">
         <el-select
           v-model="q.moduleCode"
           placeholder="全部模块"
@@ -192,9 +192,8 @@ function prettyJson(raw: string): string {
 </script>
 
 <style scoped>
-.head { flex: none; margin-bottom: 16px; }
-.page-title { margin: 0 0 4px; font-size: 18px; }
-.filter { display: flex; flex: none; flex-wrap: wrap; gap: 10px; align-items: center; }
+.head { flex: none; }
+.filter { display: flex; flex: none; flex-wrap: wrap; align-items: center; }
 .filter-tip { font-size: 12px; margin-left: auto; }
 .cell-sub { font-size: 12px; line-height: 1.6; word-break: break-all; }
 .json-box {

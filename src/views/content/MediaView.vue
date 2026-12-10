@@ -1,11 +1,11 @@
 <template>
-  <div class="page-wrap media-page">
-    <div class="media-heading">
-      <div>
-        <h2 class="page-title">媒体素材</h2>
-        <p>管理资讯配图（JPG/PNG，≤5MB）与资讯视频（MP4，≤100MB）。存储走后端 local / MinIO / OSS。</p>
+  <div class="page-wrap media-page admin-page">
+    <div class="media-heading admin-page-header admin-page-header--row">
+      <div class="admin-heading-copy">
+        <h2 class="page-title admin-page-title">媒体素材</h2>
+        <p class="admin-page-description">管理资讯配图（JPG/PNG，≤5MB）与资讯视频（MP4，≤100MB）。存储走后端 local / MinIO / OSS。</p>
       </div>
-      <div class="heading-actions">
+      <div class="heading-actions admin-page-actions">
         <el-button :loading="loading" @click="reload">刷新</el-button>
         <el-button type="primary" :icon="Upload" :loading="uploading" @click="startUpload">上传素材</el-button>
       </div>
@@ -392,32 +392,11 @@ void load()
 </script>
 
 <style scoped>
-.media-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 20px;
-  margin-bottom: 20px;
-}
-.media-heading p {
-  margin: 8px 0 0;
-  color: var(--kt-text-secondary, #7c8798);
-  line-height: 1.7;
-}
-.page-title {
-  margin: 0;
-  font-size: 18px;
-  color: var(--kt-ink);
-}
 .heading-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
   flex-shrink: 0;
 }
 .media-table-card {
-  padding: 22px;
+  padding: var(--kt-space-page);
 }
 .media-filters {
   display: grid;
@@ -524,7 +503,7 @@ void load()
     flex-direction: column;
   }
   .media-table-card {
-    padding: 14px;
+    padding: var(--kt-space-page);
   }
   .media-filters {
     grid-template-columns: 1fr;

@@ -1,16 +1,16 @@
 <template>
-  <div class="page-wrap">
-    <div class="head">
-      <div>
-        <h2 class="page-title">AI 用量</h2>
-        <p class="text-muted description">
+  <div class="page-wrap admin-page">
+    <div class="head admin-page-header admin-page-header--row">
+      <div class="admin-heading-copy">
+        <h2 class="page-title admin-page-title">AI 用量</h2>
+        <p class="text-muted description admin-page-description">
           一次<strong>模型请求</strong>一行（摘要、记忆抽取、内容审核、翻译都算），失败的也计入；口径细节与「不可相加」的原因见表格末尾。
         </p>
       </div>
     </div>
 
     <div class="kt-card">
-      <div class="filter mb12">
+      <div class="filter mb12 admin-toolbar">
         <el-date-picker
           v-model="range"
           type="daterange"
@@ -169,23 +169,6 @@ function fmtRate(value?: number | null) {
 
 <style scoped>
 /* 与其它管理页同名结构（content/*、ai/ChatSessionView 都是 .head + .page-title + .description） */
-.head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-.page-title {
-  margin: 0;
-  font-size: 18px;
-  color: var(--kt-ink);
-}
-.description {
-  margin: 6px 0 0;
-  font-size: 13px;
-  line-height: 1.7;
-}
 .filter-tip {
   margin-left: 8px;
   font-size: 12px;

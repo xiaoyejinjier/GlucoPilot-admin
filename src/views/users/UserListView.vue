@@ -1,12 +1,14 @@
 <template>
-  <div class="page-wrap paginated-page">
-    <div class="head">
-      <h2 class="page-title">用户管理</h2>
-      <span class="text-muted">用户健康档案请在「健康档案」菜单中查看（仅管理员）</span>
+  <div class="page-wrap paginated-page admin-page">
+    <div class="head admin-page-header admin-page-header--row">
+      <div class="admin-heading-copy">
+        <h2 class="page-title admin-page-title">用户管理</h2>
+        <span class="text-muted admin-page-description">用户健康档案请在「健康档案」菜单中查看（仅管理员）</span>
+      </div>
     </div>
 
     <div class="kt-card paginated-card">
-      <div class="filter mb12">
+      <div class="filter mb12 admin-toolbar">
         <el-input v-model="q.keyword" placeholder="用户名 / 昵称 / 手机号" clearable :prefix-icon="Search" style="width: 260px" @keyup.enter="search" @clear="search" />
         <el-select v-model="q.status" placeholder="状态" clearable style="width: 170px" @change="search">
           <el-option label="正常" value="1" />
@@ -599,9 +601,8 @@ async function toggle(row: AppUser, enabled: boolean) {
 </script>
 
 <style scoped>
-.head { flex: none; margin-bottom: 16px; }
-.page-title { margin: 0 0 4px; font-size: 18px; }
-.filter { display: flex; flex: none; flex-wrap: wrap; gap: 10px; align-items: center; }
+.head { flex: none; }
+.filter { display: flex; flex: none; flex-wrap: wrap; align-items: center; }
 .user-cell { display: flex; align-items: center; gap: 8px; }
 .avatar { background: var(--kt-brand); color: #fff; flex: none; }
 .status-note { margin-top: 4px; font-size: 12px; color: var(--kt-muted); line-height: 1.4; }

@@ -1,11 +1,11 @@
 <template>
-  <div class="page-wrap food-page">
-    <div class="head">
-      <div class="heading-copy">
-        <h2 class="page-title">食物营养库</h2>
-        <span class="page-description">小程序营养数据源 · 每 100g 参考值</span>
+  <div class="page-wrap food-page admin-page">
+    <div class="head admin-page-header admin-page-header--row">
+      <div class="heading-copy admin-heading-copy">
+        <h2 class="page-title admin-page-title">食物营养库</h2>
+        <span class="page-description admin-page-description">小程序营养数据源 · 每 100g 参考值</span>
       </div>
-      <div class="ops">
+      <div class="ops admin-page-actions">
         <el-button :icon="Download" @click="exportCsv">导出本页</el-button>
         <el-button :icon="Upload" @click="importVisible = true">批量导入</el-button>
         <el-button type="primary" :icon="Plus" @click="openFood()">新增食物</el-button>
@@ -52,7 +52,7 @@
 
       <section class="food-column">
         <div class="kt-card food-card">
-          <div class="filter mb12">
+          <div class="filter mb12 admin-toolbar">
             <div class="filter-fields">
               <el-input
                 v-model="keyword"
@@ -1002,7 +1002,7 @@ async function doImport() {
   width: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 16px 12px;
+  padding: var(--kt-space-page);
   box-sizing: border-box;
 }
 .category-card .block-title {
@@ -1074,10 +1074,10 @@ async function doImport() {
   border-radius: 9px;
 }
 .food-table :deep(th.el-table__cell) {
-  padding: 11px 0;
+  padding: 10px 0;
 }
 .food-table :deep(td.el-table__cell) {
-  padding: 7px 0;
+  padding: 10px 0;
 }
 .food-table :deep(.el-table__body tr) { height: 52px; }
 .food-table :deep(.index-column .cell) { color: var(--kt-muted); }
@@ -1106,27 +1106,8 @@ async function doImport() {
 .food-actions :deep(.el-button--danger) { color: #a0aaa4; }
 .food-actions :deep(.el-button--danger:hover) { color: var(--el-color-danger); }
 .head {
-  display: flex;
   flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
 }
-.page-title {
-  margin: 0;
-  color: var(--kt-ink);
-  font-size: 18px;
-}
-.heading-copy { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; }
-.page-description { color: var(--kt-muted); font-size: 14px; }
-.ops {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.ops :deep(.el-button) { height: 34px; border-radius: 8px; }
 .ops :deep(.el-button + .el-button) { margin-left: 0; }
 .block-title {
   font-weight: 600;
@@ -1210,7 +1191,6 @@ async function doImport() {
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
 }
 .filter-fields {
   display: flex;
@@ -1321,11 +1301,11 @@ async function doImport() {
 .pagination-wrap :deep(.el-pager li) { border-radius: 7px; font-weight: 400; }
 .pagination-wrap :deep(.el-pager li.is-active) { color: var(--kt-brand-dark); background: var(--kt-brand-soft); font-weight: 600; }
 @media (max-width: 1380px) {
-  .food-card { padding: 12px; }
+  .food-card { padding: var(--kt-space-page); }
 }
 @media (max-width: 1240px) {
   .food-card {
-    padding: 12px;
+    padding: var(--kt-space-page);
   }
   .food-layout {
     grid-template-columns: minmax(0, 1fr);

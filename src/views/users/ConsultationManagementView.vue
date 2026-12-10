@@ -52,10 +52,10 @@ onBeforeUnmount(() => { alive = false; epoch++; selected.value = null; records.v
 </script>
 
 <template>
-  <section class="page-wrap paginated-page consultation-management">
-    <header class="head"><div><h2 class="page-title">医生审核</h2><p>审核医生身份与执业资料，通过后方可接诊。问诊费用使用沙箱钱包结算。</p></div><el-button @click="load">刷新</el-button></header>
+  <section class="page-wrap paginated-page consultation-management admin-page">
+    <header class="head admin-page-header admin-page-header--row"><div class="admin-heading-copy"><h2 class="page-title admin-page-title">医生审核</h2><p class="admin-page-description">审核医生身份与执业资料，通过后方可接诊。问诊费用使用沙箱钱包结算。</p></div><el-button @click="load">刷新</el-button></header>
     <div class="kt-card paginated-card">
-      <div class="filters"><span>审核状态</span><el-select v-model="status" style="width:180px" @change="filter"><el-option label="全部" value="" /><el-option v-for="(label, value) in labels" :key="value" :label="label" :value="value" /></el-select></div>
+      <div class="filters admin-toolbar"><span>审核状态</span><el-select v-model="status" style="width:180px" @change="filter"><el-option label="全部" value="" /><el-option v-for="(label, value) in labels" :key="value" :label="label" :value="value" /></el-select></div>
       <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
       <el-table v-loading="loading" :data="records" row-key="userId" height="100%" class="paginated-table" stripe>
         <el-table-column prop="userId" label="用户ID" width="100" />
@@ -83,6 +83,5 @@ onBeforeUnmount(() => { alive = false; epoch++; selected.value = null; records.v
 </template>
 
 <style scoped>
-.consultation-management header{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:20px}
-h2{margin:0 0 8px}p{color:#7b879a;margin:0;line-height:1.7}.filters{display:flex;align-items:center;gap:16px;margin-bottom:20px}.el-pagination{margin-top:20px;justify-content:flex-end}.review-form{margin-top:24px}.note{white-space:pre-wrap;overflow-wrap:anywhere}
+.filters{display:flex;align-items:center}.el-pagination{margin-top:20px;justify-content:flex-end}.review-form{margin-top:24px}.note{white-space:pre-wrap;overflow-wrap:anywhere}
 </style>

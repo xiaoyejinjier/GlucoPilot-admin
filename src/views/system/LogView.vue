@@ -1,7 +1,7 @@
 <template>
-  <div class="page-wrap">
+  <div class="page-wrap admin-page">
     <div class="kt-card">
-      <div class="filter mb12">
+      <div class="filter mb12 admin-toolbar">
         <el-select v-model="module" placeholder="模块" clearable style="width: 160px" @change="load">
           <el-option v-for="m in modules" :key="m" :label="m" :value="m" />
         </el-select>
@@ -58,5 +58,5 @@ const filtered = computed(() =>
 </script>
 
 <style scoped>
-.filter { display: flex; gap: 10px; align-items: center; }
+.filter { display: flex; align-items: center; }
 </style>

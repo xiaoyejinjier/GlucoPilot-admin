@@ -1,5 +1,5 @@
 <template>
-  <div class="archive-page">
+  <div class="archive-page admin-page">
     <!-- 左侧：用户选择 -->
     <div class="left">
       <div class="left-head">

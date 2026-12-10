@@ -1,12 +1,12 @@
 <template>
-  <div class="page-wrap">
-    <div class="toolbar">
-      <span class="title">设备管理（C 端用户绑定设备档案）</span>
+  <div class="page-wrap admin-page">
+    <div class="toolbar admin-page-header admin-page-header--row">
+      <span class="title admin-page-title">设备管理（C 端用户绑定设备档案）</span>
       <el-button type="primary" :icon="Plus" @click="openDialog()">新增设备</el-button>
     </div>
 
     <div class="kt-card">
-      <div class="filter mb12">
+      <div class="filter mb12 admin-toolbar">
         <el-input
           v-model="q.keyword"
           placeholder="序列号 / 设备名称"
@@ -527,10 +527,7 @@ async function remove(row: DeviceItem) {
 </script>
 
 <style scoped>
-.toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-.title { font-size: 16px; font-weight: 600; }
-.filter { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.mb12 { margin-bottom: 12px; }
+.filter { display: flex; align-items: center; flex-wrap: wrap; }
 .pager { display: flex; justify-content: flex-end; margin-top: 16px; }
 .detail-block { margin-bottom: 20px; }
 .detail-title { font-weight: 600; margin-bottom: 8px; }

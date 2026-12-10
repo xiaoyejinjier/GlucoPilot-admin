@@ -1,11 +1,11 @@
 <template>
-  <div class="alerts-page">
-    <div class="alerts-heading">
-      <div><h2>异常血糖事件中心</h2><p class="text-muted">查看实测高低血糖提醒，记录跟进过程与处理结果</p></div>
+  <div class="alerts-page admin-page">
+    <div class="alerts-heading admin-page-header admin-page-header--row">
+      <div class="admin-heading-copy"><h2 class="admin-page-title">异常血糖事件中心</h2><p class="text-muted admin-page-description">查看实测高低血糖提醒，记录跟进过程与处理结果</p></div>
       <el-button :icon="Refresh" :loading="loading || detailLoading" :disabled="saving" @click="refreshAll">刷新</el-button>
     </div>
     <div class="kt-card filters">
-      <el-form :inline="true" @submit.prevent="search">
+      <el-form class="admin-filter-form" :inline="true" @submit.prevent="search">
         <el-form-item label="记录日期"><el-date-picker v-model="dates" type="daterange" value-format="YYYY-MM-DD" :clearable="false" range-separator="至" /></el-form-item>
         <el-form-item label="用户"><el-input v-model="keyword" maxlength="64" placeholder="用户名 / 昵称" clearable @keyup.enter="search" /></el-form-item>
         <el-form-item label="异常类型"><el-select v-model="alertType" placeholder="全部" clearable style="width:130px"><el-option label="低值提醒" value="LOW" /><el-option label="高值提醒" value="HIGH" /></el-select></el-form-item>
@@ -67,7 +67,7 @@
             <span v-if="detail.event.repliedAt" class="text-muted">回复时间：{{ formatTime(detail.event.repliedAt) }}</span>
           </div>
           <el-divider />
-          <h3>处理记录</h3>
+          <h3 class="admin-section-title">处理记录</h3>
           <el-empty v-if="!detail.history.length" description="尚无处理记录" :image-size="60" />
           <el-timeline v-else>
             <el-timeline-item v-for="log in detail.history" :key="log.id" :timestamp="formatTime(log.operatedAt)" placement="top">
@@ -277,10 +277,7 @@ onBeforeUnmount(() => { keepDraft(); alive = false; ++detailVersion })
 
 <style scoped>
 .measurement-update{margin-bottom:14px}
-.alerts-page { padding: 24px; }
-.alerts-heading { display:flex; justify-content:space-between; align-items:center; gap:20px; margin-bottom:28px; }
-.alerts-heading h2 { margin:0 0 12px; font-size:24px; }
-.alerts-heading p { margin:0; line-height:1.8; }
+.alerts-page { padding: var(--kt-space-page); }
 .filters { margin-bottom:24px; }
 .overview { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:20px; margin-bottom:28px; }
 .overview-card { display:flex; flex-direction:column; gap:18px; color:var(--kt-muted); }
@@ -318,7 +315,7 @@ onBeforeUnmount(() => { keepDraft(); alive = false; ++detailVersion })
 .public-reply { padding:14px 16px; border:1px solid #cce8d9; border-radius:10px; background:#f1faf5; }
 .public-reply .full-text { margin:8px 0; }
 .public-log { color:#246647; }
-@media(max-width:1000px) { .overview { grid-template-columns:repeat(2,minmax(0,1fr)); } .alerts-page { padding:16px; } }
+@media(max-width:1000px) { .overview { grid-template-columns:repeat(2,minmax(0,1fr)); } .alerts-page { padding:var(--kt-space-page); } }
 @media(max-width:520px) {
   :global(.glucose-alert-drawer .el-drawer__header) { padding:16px 16px 12px; }
   :global(.glucose-alert-drawer .el-drawer__body) { padding:14px 16px 20px; }

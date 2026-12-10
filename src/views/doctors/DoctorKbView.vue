@@ -65,17 +65,17 @@ function cite(passage: KbPassageView) {
 </script>
 
 <template>
-  <div class="page-wrap">
-    <div class="head">
-      <h2 class="page-title">知识库检索</h2>
-      <p class="text-muted description">
+  <div class="page-wrap admin-page">
+    <div class="head admin-page-header">
+      <h2 class="page-title admin-page-title">知识库检索</h2>
+      <p class="text-muted description admin-page-description">
         检索的是「给医生」的知识库：权威原文、指标解释、禁忌与证据等级。用户对话里查不到这些内容，
         所以这里查到的出处可以直接引用到问诊回复里。
       </p>
     </div>
 
     <el-card class="kt-card" shadow="never">
-      <div class="toolbar">
+      <div class="toolbar admin-toolbar">
         <el-input
           v-model="query"
           placeholder="例如：二甲双胍 禁忌症 / 低血糖 处理"
@@ -131,23 +131,9 @@ function cite(passage: KbPassageView) {
 </template>
 
 <style scoped>
-.head {
-  margin-bottom: 16px;
-}
-.page-title {
-  margin: 0;
-  font-size: 18px;
-  color: var(--kt-ink);
-}
-.description {
-  margin: 6px 0 0;
-  font-size: 13px;
-  line-height: 1.7;
-}
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 12px;
   flex-wrap: wrap;
 }
 .degraded {

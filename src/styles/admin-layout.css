@@ -1,0 +1,157 @@
+/* 管理端业务页面排版。仅使用明确的UI类，避免覆盖文章、知识库原文和图表指标。 */
+.admin-page-header {
+  min-width: 0;
+  margin: 0 0 var(--kt-space-page);
+  padding-left: var(--kt-heading-inset);
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.admin-page {
+  padding: var(--kt-space-page);
+  box-sizing: border-box;
+}
+
+/* el-card自带body内边距，避免与kt-card叠加成两层留白。 */
+.el-card.kt-card {
+  padding: 0;
+}
+
+.el-card.kt-card > .el-card__header,
+.el-card.kt-card > .el-card__body {
+  padding: var(--kt-space-page);
+}
+
+.admin-page-header--row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--kt-space-page);
+}
+
+.admin-page-header--row > :first-child {
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.admin-heading-copy {
+  display: block;
+  min-width: 0;
+}
+
+.admin-page-title {
+  margin: 0;
+  color: var(--kt-ink);
+  font-size: var(--kt-font-page-title);
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.admin-page-description {
+  display: block;
+  margin: var(--kt-space-description) 0 0;
+  color: var(--kt-muted);
+  font-size: var(--kt-font-description);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.admin-page-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--kt-space-action);
+  max-width: 100%;
+}
+
+.admin-page-actions .el-button + .el-button {
+  margin-left: 0;
+}
+
+.admin-toolbar {
+  gap: var(--kt-space-field);
+  margin-bottom: var(--kt-space-page);
+}
+
+.admin-toolbar:not(.admin-page-header) {
+  flex-wrap: wrap;
+}
+
+.admin-toolbar > .el-button + .el-button {
+  margin-left: 0;
+}
+
+.admin-toolbar .el-input,
+.admin-toolbar .el-select,
+.admin-toolbar .el-date-editor {
+  max-width: 100%;
+}
+
+.admin-toolbar label,
+.admin-toolbar .filter-label {
+  font-size: var(--kt-font-body);
+}
+
+.admin-filter-form.el-form--inline .el-form-item {
+  margin-right: var(--kt-space-page);
+  margin-bottom: var(--kt-space-field);
+}
+
+.admin-section-title {
+  margin-top: 0;
+  font-size: var(--kt-font-section-title);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+/* Element Plus基础字号统一；按钮的small/large语义尺寸由组件自身保留。 */
+:root {
+  --el-font-size-base: var(--kt-font-body);
+  --el-font-size-small: var(--kt-font-caption);
+  --el-font-size-large: var(--kt-font-page-title);
+  --el-font-size-medium: var(--kt-font-section-title);
+}
+
+.el-dialog {
+  --el-dialog-title-font-size: var(--kt-font-page-title);
+  --el-dialog-padding-primary: var(--kt-space-page);
+  border-radius: var(--kt-radius);
+  max-width: calc(100vw - 32px);
+}
+
+.el-dialog__title,
+.el-drawer__title {
+  font-size: var(--kt-font-page-title);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.el-drawer__header {
+  padding: var(--kt-space-page);
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--kt-line);
+}
+
+.el-drawer__body {
+  padding: var(--kt-space-page);
+}
+
+.el-form-item__label,
+.el-input:not(.el-input--small):not(.el-input--large),
+.el-select:not(.el-select--small):not(.el-select--large),
+.el-textarea:not(.el-textarea--small):not(.el-textarea--large),
+.el-button:not(.el-button--small):not(.el-button--large),
+.el-table {
+  font-size: var(--kt-font-body);
+}
+
+.el-table :is(th, td).el-table__cell {
+  padding: 10px 0;
+}
+
+@media (max-width: 900px) {
+  .admin-page-header--row > :first-child {
+    flex-basis: 100%;
+  }
+}

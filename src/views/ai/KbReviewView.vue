@@ -1,15 +1,15 @@
 <template>
-  <div class="page-wrap">
-    <div class="head">
-      <h2 class="page-title">知识库审阅</h2>
-      <p class="text-muted description">
+  <div class="page-wrap admin-page">
+    <div class="head admin-page-header">
+      <h2 class="page-title admin-page-title">知识库审阅</h2>
+      <p class="text-muted description admin-page-description">
         只列出「待审阅」且<b>不是你自己提交</b>的版本，按提交时间先后排。通过即发布并投递索引任务；
         驳回必须写原因（至少 4 个字），版本会退回草稿、可继续修。
       </p>
     </div>
 
     <div class="kt-card">
-      <div class="toolbar">
+      <div class="toolbar admin-toolbar">
         <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
         <span class="text-muted tip">共 {{ total }} 条待审</span>
       </div>
@@ -326,27 +326,9 @@ onMounted(load)
 </script>
 
 <style scoped>
-.head {
-  margin-bottom: 16px;
-}
-
-.page-title {
-  margin: 0;
-  font-size: 18px;
-  color: var(--kt-ink);
-}
-
-.description {
-  margin: 6px 0 0;
-  font-size: 13px;
-  line-height: 1.7;
-}
-
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
 }
 
 .tip {

@@ -1,20 +1,20 @@
 <template>
-  <div class="page-wrap chat-audit">
-    <div class="head">
-      <div>
-        <h2 class="page-title">AI 会话审计</h2>
-        <p class="text-muted description">
+  <div class="page-wrap chat-audit admin-page">
+    <div class="head admin-page-header admin-page-header--row">
+      <div class="admin-heading-copy">
+        <h2 class="page-title admin-page-title">AI 会话审计</h2>
+        <p class="text-muted description admin-page-description">
           只读页面。列表只有元数据，消息只给 200 字预览；<strong>点开「展开原文」才读到正文，那一次会在后端写一条审计</strong>
           （<code>ai_chat_audit_view</code>），所以同一会话内的同一条消息不会被重复预取。
         </p>
       </div>
-      <div class="heading-actions">
+      <div class="heading-actions admin-page-actions">
         <el-button :icon="Refresh" :loading="loading" @click="load">刷新列表</el-button>
       </div>
     </div>
 
     <div class="kt-card audit-card">
-      <form class="review-filters" @submit.prevent="search">
+      <form class="review-filters admin-toolbar" @submit.prevent="search">
         <div class="filter-field">
           <label class="filter-label" for="audit-user">用户 ID</label>
           <el-input id="audit-user" v-model="query.userId" placeholder="精确匹配" clearable @clear="search" />
@@ -440,7 +440,6 @@ function fullText(detail: AiChatMessageDetail): string {
 .review-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
   align-items: flex-end;
 }
 .filter-field {

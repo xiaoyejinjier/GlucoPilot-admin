@@ -1,13 +1,13 @@
 <template>
-  <div class="page-wrap">
-    <div class="head">
-      <div class="head-left">
-        <h2 class="page-title">场景 → 模型绑定</h2>
-        <span class="text-muted head-tip">
+  <div class="page-wrap admin-page">
+    <div class="head admin-page-header admin-page-header--row">
+      <div class="head-left admin-heading-copy">
+        <h2 class="page-title admin-page-title">场景 → 模型绑定</h2>
+        <span class="text-muted head-tip admin-page-description">
           留空 = 继承（走 yaml / 通道默认）；保存是整体覆盖语义，会连同未填字段一起写成本次表单的内容
         </span>
       </div>
-      <div class="ops">
+      <div class="ops admin-page-actions">
         <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
       </div>
     </div>
@@ -476,11 +476,6 @@ async function clearOverride(row: AiSceneRow) {
 </script>
 
 <style scoped>
-.head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-.head-left { display: flex; align-items: baseline; gap: 10px; }
-.page-title { margin: 0; font-size: 18px; }
-.head-tip { font-size: 12px; }
-.ops { display: flex; gap: 8px; }
 .alert-body { font-size: 12px; line-height: 1.6; }
 
 .pane-title { font-size: 14px; font-weight: 600; }

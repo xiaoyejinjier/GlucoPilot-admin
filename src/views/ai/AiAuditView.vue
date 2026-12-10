@@ -1,9 +1,9 @@
 <template>
-  <div class="page-wrap ai-audit-page">
-    <div class="head">
-      <div>
-        <h2 class="page-title">AI 审计</h2>
-        <p class="text-muted description">
+  <div class="page-wrap ai-audit-page admin-page">
+    <div class="head admin-page-header admin-page-header--row">
+      <div class="admin-heading-copy">
+        <h2 class="page-title admin-page-title">AI 审计</h2>
+        <p class="text-muted description admin-page-description">
           模型在业务里到底做了什么：一次对话（会话）、它调了哪些工具、系统记住了什么、摘要写了什么、
           社区内容被判了什么、文章与昵称被翻译成什么、图片识别成了什么。全部只读，没有删除与导出。
         </p>
@@ -17,7 +17,7 @@
 
       <el-tab-pane label="工具调用" name="tools" lazy>
         <div class="audit-block">
-          <div class="review-filters">
+          <div class="review-filters admin-toolbar">
             <label class="filter-field">
               <span class="filter-label">用户 ID</span>
               <el-input v-model="tools.userId" clearable placeholder="全部" style="width: 140px" />
@@ -81,7 +81,7 @@
 
       <el-tab-pane label="知识库检索" name="kbQueries" lazy>
         <div class="audit-block">
-          <div class="review-filters">
+          <div class="review-filters admin-toolbar">
             <label class="filter-field">
               <span class="filter-label">用户 ID</span>
               <el-input v-model="kbQueries.userId" clearable placeholder="全部" style="width: 140px" />
@@ -161,7 +161,7 @@
 
       <el-tab-pane label="长期记忆" name="memories" lazy>
         <div class="audit-block">
-          <div class="review-filters">
+          <div class="review-filters admin-toolbar">
             <label class="filter-field">
               <span class="filter-label">用户 ID</span>
               <el-input v-model="memories.userId" clearable placeholder="全部" style="width: 140px" />
@@ -228,7 +228,7 @@
 
       <el-tab-pane label="滚动摘要" name="summaries" lazy>
         <div class="audit-block">
-          <div class="review-filters">
+          <div class="review-filters admin-toolbar">
             <label class="filter-field">
               <span class="filter-label">用户 ID</span>
               <el-input v-model="summaries.userId" clearable placeholder="全部" style="width: 140px" />
@@ -280,7 +280,7 @@
 
       <el-tab-pane label="内容审核" name="moderation" lazy>
         <div class="audit-block">
-          <div class="review-filters">
+          <div class="review-filters admin-toolbar">
             <label class="filter-field">
               <span class="filter-label">对象</span>
               <el-select v-model="moderation.targetType" style="width: 130px">
@@ -359,7 +359,7 @@
 
       <el-tab-pane label="翻译" name="translations" lazy>
         <div class="audit-block">
-          <div class="review-filters">
+          <div class="review-filters admin-toolbar">
             <label class="filter-field">
               <span class="filter-label">类型</span>
               <el-select v-model="translations.kind" style="width: 190px">
@@ -425,7 +425,7 @@
 
       <el-tab-pane label="多模态" name="ocr" lazy>
         <div class="audit-block">
-          <div class="review-filters">
+          <div class="review-filters admin-toolbar">
             <label class="filter-field">
               <span class="filter-label">用户 ID</span>
               <el-input v-model="ocr.userId" clearable placeholder="全部" style="width: 140px" />
@@ -746,23 +746,6 @@ function taskType(status: number) {
 
 <style scoped>
 /* 与其它管理页同名结构（content/*、ai/ChatSessionView 都是 .head + .page-title + .description） */
-.head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-.page-title {
-  margin: 0;
-  font-size: 18px;
-  color: var(--kt-ink);
-}
-.description {
-  margin: 6px 0 0;
-  font-size: 13px;
-  line-height: 1.7;
-}
 .ai-audit-page {
   min-width: 0;
 }
@@ -824,7 +807,6 @@ function taskType(status: number) {
 .review-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 18px;
   align-items: flex-end;
 }
 .filter-field {

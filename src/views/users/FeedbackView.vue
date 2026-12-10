@@ -1,12 +1,12 @@
 <template>
-  <div class="page-wrap paginated-page">
-    <div class="head">
-      <h2 class="page-title">反馈管理</h2>
+  <div class="page-wrap paginated-page admin-page">
+    <div class="head admin-page-header admin-page-header--row">
+      <h2 class="page-title admin-page-title">反馈管理</h2>
       <el-button :icon="Refresh" @click="refresh">刷新</el-button>
     </div>
 
     <div class="kt-card paginated-card">
-      <div class="filter mb12">
+      <div class="filter mb12 admin-toolbar">
         <el-select v-model="q.type" placeholder="反馈类型" clearable style="width: 150px" @change="search">
           <el-option v-for="t in types" :key="t.id" :label="t.name" :value="t.id" />
         </el-select>
@@ -205,9 +205,8 @@ async function saveReply() {
 </script>
 
 <style scoped>
-.head { display: flex; flex: none; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-.page-title { margin: 0; font-size: 18px; }
-.filter { display: flex; flex: none; flex-wrap: wrap; gap: 10px; align-items: center; }
+.head { flex: none; }
+.filter { display: flex; flex: none; flex-wrap: wrap; align-items: center; }
 .reply-pre { color: var(--kt-muted); }
 .device-description { font-size: 13px; color: var(--kt-muted); overflow-wrap: anywhere; }
 .device-details { display: flex; flex-direction: column; gap: 4px; line-height: 1.6; }

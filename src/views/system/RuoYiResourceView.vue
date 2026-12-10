@@ -1,11 +1,11 @@
 <template>
-  <div class="page-wrap">
-    <div class="head">
-      <div>
-        <h2 class="page-title">{{ config.title }}</h2>
-        <p class="text-muted description">{{ config.description }}</p>
+  <div class="page-wrap admin-page">
+    <div class="head admin-page-header admin-page-header--row">
+      <div class="admin-heading-copy">
+        <h2 class="page-title admin-page-title">{{ config.title }}</h2>
+        <p class="text-muted description admin-page-description">{{ config.description }}</p>
       </div>
-      <div class="actions">
+      <div class="actions admin-page-actions">
         <el-button :icon="Refresh" @click="load">刷新</el-button>
         <el-button type="primary" :icon="Plus" @click="openCreate">新增{{ config.singular }}</el-button>
       </div>
@@ -307,10 +307,7 @@ watch(() => config.value.resource, () => {
 </script>
 
 <style scoped>
-.head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; gap: 16px; }
-.page-title { margin: 0; font-size: 18px; }
-.description { margin: 6px 0 0; font-size: 13px; }
-.actions { display: flex; flex: none; gap: 8px; }
+.actions { flex: none; }
 .mb12 { margin-bottom: 12px; }
 .perm-cell { display: flex; flex-wrap: wrap; gap: 6px; }
 .perm-cell-tag { max-width: 180px; }

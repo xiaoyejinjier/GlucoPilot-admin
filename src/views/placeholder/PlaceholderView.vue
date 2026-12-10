@@ -1,9 +1,9 @@
 <template>
-  <div class="page-wrap">
+  <div class="page-wrap admin-page">
     <div class="kt-card placeholder">
       <el-icon :size="46" color="var(--kt-muted)"><component :is="icon" /></el-icon>
-      <h3>{{ title }}（二期规划）</h3>
-      <p class="text-muted">{{ desc }}</p>
+      <h3 class="admin-page-title">{{ title }}（二期规划）</h3>
+      <p class="text-muted admin-page-description">{{ desc }}</p>
       <el-empty :image-size="0" description="" />
       <div class="items">
         <div v-for="(it, i) in items" :key="i" class="item">

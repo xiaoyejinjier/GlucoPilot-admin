@@ -22,8 +22,8 @@
 
     <div class="login-right">
       <el-card class="login-card" shadow="never">
-        <h2 class="card-title">管理后台登录</h2>
-        <p class="card-desc">请使用管理员分配的账号登录</p>
+        <h2 class="card-title admin-page-title">管理后台登录</h2>
+        <p class="card-desc admin-page-description">请使用管理员分配的账号登录</p>
         <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @keyup.enter="onSubmit">
           <el-form-item label="账号" prop="username">
             <el-input v-model="form.username" placeholder="请输入账号" size="large" :prefix-icon="User" />
@@ -100,8 +100,7 @@ async function onSubmit() {
 .points li .el-icon { color: var(--kt-brand); }
 .login-right { flex: 1; display: flex; align-items: center; justify-content: center; background: var(--kt-bg); }
 .login-card { width: 380px; border-radius: var(--kt-radius); border-color: var(--kt-line); }
-.card-title { margin: 0 0 6px; font-size: 20px; }
-.card-desc { margin: 0 0 22px; color: var(--kt-muted); font-size: 13px; }
+.card-desc { margin-bottom: var(--kt-space-page); }
 .submit { width: 100%; font-weight: 600; letter-spacing: 4px; }
 .divider-text { font-size: 12px; color: var(--kt-muted); }
 .demo-accounts { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }

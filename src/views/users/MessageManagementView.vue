@@ -1,14 +1,14 @@
 <template>
-  <div class="page-wrap paginated-page message-management">
-    <div class="head">
-      <div>
-        <h2 class="page-title">信息管理</h2>
-        <p class="description text-muted">查看用户私信及双方对话，按发送时间倒序排列。</p>
+  <div class="page-wrap paginated-page message-management admin-page">
+    <div class="head admin-page-header admin-page-header--row">
+      <div class="admin-heading-copy">
+        <h2 class="page-title admin-page-title">信息管理</h2>
+        <p class="description text-muted admin-page-description">查看用户私信及双方对话，按发送时间倒序排列。</p>
       </div>
       <el-button :icon="Refresh" :loading="list.loading" @click="list.load">刷新</el-button>
     </div>
     <div class="kt-card paginated-card">
-      <form class="filters" @submit.prevent="search">
+      <form class="filters admin-toolbar" @submit.prevent="search">
         <el-input v-model="filters.keyword" placeholder="消息内容 / 用户昵称" clearable maxlength="80" :prefix-icon="Search" @clear="search" />
         <el-input v-model="filters.senderId" placeholder="发送人用户ID" clearable maxlength="19" @clear="search" />
         <el-input v-model="filters.recipientId" placeholder="接收人用户ID" clearable maxlength="19" @clear="search" />
@@ -140,10 +140,8 @@ void list.load()
 </script>
 
 <style scoped>
-.head { display:flex; flex:none; align-items:center; justify-content:space-between; gap:16px; margin-bottom:16px; }
-.page-title { margin:0; font-size:18px; }
-.description { margin:8px 0 0; font-size:13px; }
-.filters { display:grid; flex:none; grid-template-columns:minmax(220px,2fr) repeat(2,minmax(130px,1fr)) 120px auto; gap:12px; margin-bottom:18px; }
+.head { flex:none; }
+.filters { display:grid; flex:none; grid-template-columns:minmax(220px,2fr) repeat(2,minmax(130px,1fr)) 120px auto; }
 .filter-actions { display:flex; gap:10px; }
 .filter-actions :deep(.el-button+.el-button) { margin-left:0; }
 .user-name { font-weight:600; color:var(--kt-ink); }

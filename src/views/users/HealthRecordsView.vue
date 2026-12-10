@@ -1,15 +1,15 @@
 <template>
-  <div class="records-page">
-    <div class="page-head">
-      <div>
-        <h2 class="page-title">九时段记录</h2>
-        <p class="text-muted">统一查看用户每天 6 个实测血糖节点和 3 个饮食节点</p>
+  <div class="records-page admin-page">
+    <div class="page-head admin-page-header admin-page-header--row">
+      <div class="admin-heading-copy">
+        <h2 class="page-title admin-page-title">九时段记录</h2>
+        <p class="text-muted admin-page-description">统一查看用户每天 6 个实测血糖节点和 3 个饮食节点</p>
       </div>
       <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
     </div>
 
     <div class="kt-card filter-card mb16">
-      <el-form :inline="true" @submit.prevent>
+      <el-form class="admin-filter-form" :inline="true" @submit.prevent>
         <el-form-item label="日期范围">
           <el-date-picker
             v-model="dateRange"
@@ -328,21 +328,9 @@ onMounted(load)
 .records-page {
   min-width: 0;
   box-sizing: border-box;
-  padding: 28px 32px 32px;
+  padding: var(--kt-space-page);
 }
 .page-head, .table-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.page-head {
-  margin-bottom: 24px;
-}
-.page-head .text-muted {
-  margin: 0;
-  line-height: 1.7;
-}
-.page-title {
-  margin: 0 0 12px;
-  font-size: 20px;
-  line-height: 1.35;
-}
 .filter-card { padding-bottom: 14px; }
 .filter-card :deep(.el-form-item) { margin-bottom: 12px; }
 .filter-card :deep(.el-alert) { margin-top: 0; }
@@ -350,7 +338,7 @@ onMounted(load)
 .chart-row { margin-bottom: 32px; }
 .chart-card { height: 100%; box-sizing: border-box; }
 .block-title { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
-.records-card { display: flex; flex-direction: column; min-width: 0; box-sizing: border-box; overflow: hidden; padding: 24px; }
+.records-card { display: flex; flex-direction: column; min-width: 0; box-sizing: border-box; overflow: hidden; padding: var(--kt-space-page); }
 .table-head { flex: none; margin-bottom: 20px; }
 .table-head .block-title { margin-bottom: 8px; }
 .table-head .text-muted { display: block; line-height: 1.6; }
@@ -375,9 +363,8 @@ onMounted(load)
   .chart-row .el-col + .el-col { margin-top: 16px; }
 }
 @media (max-width: 720px) {
-  .records-page { padding: 20px 16px 24px; }
+  .records-page { padding: var(--kt-space-page); }
   .page-head, .table-head { align-items: flex-start; flex-direction: column; }
-  .page-head { margin-bottom: 20px; }
-  .records-card { padding: 20px 16px; }
+  .records-card { padding: var(--kt-space-page); }
 }
 </style>

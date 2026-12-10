@@ -157,18 +157,22 @@ async function save() {
     }
   }
 }
-/** 删除为版本校验下的软删除，待接诊以外的记录只可查看。 */
+/** 管理员可按展示版本软删除各状态求助，关联问诊单、订单和流水保留。 */
 async function remove(row: ConsultationRequest) {
-  if (!editable(row) || saving.value) {
+  if (saving.value) {
     return
   }
   const token = getAccessToken()
   try {
-    await ElMessageBox.confirm(`删除求助“${row.title}”？删除后不再展示。`, '删除问诊求助', {
-      type: 'warning',
-      confirmButtonText: '删除',
-      cancelButtonText: '取消'
-    })
+    await ElMessageBox.confirm(
+      `删除求助“${row.title}”？删除后不再展示，历史问诊单、订单和资金流水仍会保留。`,
+      '删除问诊求助',
+      {
+        type: 'warning',
+        confirmButtonText: '删除',
+        cancelButtonText: '取消'
+      }
+    )
   } catch {
     return
   }
@@ -205,38 +209,52 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="page-wrap paginated-page consultation-requests">
-    <header class="head">
-      <div>
-        <h2 class="page-title">问诊管理</h2>
-        <p>管理患者发布的求助。待接诊可修改、删除，接诊后保留原记录。</p>
+  <section class="page-wrap paginated-page consultation-requests admin-page">
+    <header class="head admin-page-header admin-page-header--row">
+      <div class="admin-heading-copy">
+        <h2 class="page-title admin-page-title">问诊管理</h2>
+        <p class="text-muted admin-page-description">待接诊求助可修改；管理员可删除各状态求助，保留历史问诊单、订单和资金流水。</p>
       </div>
       <el-button :disabled="saving" @click="load">刷新</el-button>
     </header>
     <div class="kt-card paginated-card">
-      <div class="filters">
-        <el-input
-          v-model="keyword"
-          clearable
-          maxlength="80"
-          placeholder="搜索标题或患者昵称"
-          style="width: 260px"
-          @keyup.enter="filter"
-          @clear="filter"
-        />
-        <el-select v-model="status" style="width: 180px" @change="filter">
-          <el-option label="全部状态" value="" />
-          <el-option v-for="(label, value) in labels" :key="value" :label="label" :value="value" />
-        </el-select>
+      <div class="filters admin-toolbar">
+        <div class="filter-field">
+          <label for="consultation-status">问诊状态</label>
+          <el-select
+            id="consultation-status"
+            v-model="status"
+            placeholder="全部状态"
+            class="status-filter"
+            @change="filter"
+          >
+            <el-option label="全部状态" value="" />
+            <el-option v-for="(label, value) in labels" :key="value" :label="label" :value="value" />
+          </el-select>
+        </div>
+        <div class="filter-field keyword-field">
+          <label for="consultation-keyword">关键词</label>
+          <el-input
+            id="consultation-keyword"
+            v-model="keyword"
+            clearable
+            maxlength="80"
+            placeholder="搜索标题或患者昵称"
+            class="keyword-filter"
+            @keyup.enter="filter"
+            @clear="filter"
+          />
+        </div>
         <el-button type="primary" @click="filter">查询</el-button>
       </div>
-      <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
+      <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon class="mb16" />
       <el-table
         v-loading="loading"
         :data="records"
         row-key="id"
         height="100%"
         class="paginated-table"
+        empty-text="暂无问诊求助"
         stripe
       >
         <el-table-column prop="id" label="编号" width="90" />
@@ -262,7 +280,7 @@ onBeforeUnmount(() => {
             <el-button link type="primary" :disabled="saving" @click="open(row)">
               {{ editable(row) ? '查看 / 修改' : '查看' }}
             </el-button>
-            <el-button link type="danger" :disabled="!editable(row) || saving" @click="remove(row)">
+            <el-button link type="danger" :disabled="saving" @click="remove(row)">
               删除
             </el-button>
           </template>
@@ -292,7 +310,8 @@ onBeforeUnmount(() => {
     <el-dialog
       v-model="visible"
       :title="editable(selected) ? '查看 / 修改求助' : '问诊求助详情'"
-      width="680px"
+      width="min(680px, 94vw)"
+      top="5vh"
       :close-on-click-modal="false"
       :show-close="!saving"
       :close-on-press-escape="!saving"
@@ -303,11 +322,11 @@ onBeforeUnmount(() => {
         }
       "
     >
-      <div v-loading="detailLoading">
+      <div v-loading="detailLoading" class="case-detail-body">
         <template v-if="selected">
           <el-alert
             v-if="!editable(selected)"
-            title="已接诊的问诊仅可查看，保留患者、医生及支付相关记录。"
+            title="已接诊的求助内容不可修改，可在列表中删除；历史问诊单、订单和资金流水保留。"
             type="info"
             :closable="false"
           />
@@ -390,25 +409,61 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 20px;
+  flex-shrink: 0;
 }
-.head p {
-  color: var(--kt-muted);
-  margin: 8px 0 0;
-  line-height: 1.7;
+.head > div {
+  min-width: 0;
 }
 .filters {
   display: flex;
   align-items: center;
-  gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 20px;
+}
+.filter-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+.filter-field label {
+  flex-shrink: 0;
+}
+.status-filter {
+  width: 180px;
+}
+.keyword-filter {
+  width: 260px;
+  min-width: 0;
+}
+.case-detail-body {
+  min-height: 140px;
+  max-height: calc(85vh - 140px);
+  overflow-y: auto;
+  padding-right: 8px;
 }
 .case-form {
-  margin-top: 24px;
+  margin-top: 0;
+}
+.case-detail-body .el-alert {
+  margin-bottom: 16px;
+}
+.case-form .el-select {
+  width: 100%;
+}
+@media (max-width: 900px) {
+  .head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+@media (max-width: 600px) {
+  .keyword-field {
+    flex: 1 1 100%;
+  }
+  .keyword-filter {
+    flex: 1;
+    width: auto;
+  }
 }
 </style>

@@ -21,6 +21,18 @@
   --kt-sidebar-w: 224px;
   --kt-sidebar-w-collapsed: 64px;
 
+  /* 管理端统一字号与布局节奏，业务页面通过公共类复用。 */
+  --kt-font-page-title: 18px;
+  --kt-font-section-title: 16px;
+  --kt-font-body: 14px;
+  --kt-font-description: 13px;
+  --kt-font-caption: 12px;
+  --kt-space-page: 16px;
+  --kt-space-field: 12px;
+  --kt-space-action: 8px;
+  --kt-space-description: 6px;
+  --kt-heading-inset: 8px;
+
   /* Element Plus 主色对齐 */
   --el-color-primary: #07c160;
   --el-color-primary-light-3: #4cd98a;
@@ -45,7 +57,7 @@ body,
 
 body {
   font-family: 'PingFang SC', 'Microsoft YaHei', -apple-system, 'Segoe UI', sans-serif;
-  font-size: 14px;
+  font-size: var(--kt-font-body);
   color: var(--kt-ink);
   background: var(--kt-bg);
   -webkit-font-smoothing: antialiased;
@@ -84,7 +96,7 @@ body {
 
 /* 通用布局辅助 */
 .page-wrap {
-  padding: 16px;
+  padding: var(--kt-space-page);
 }
 .paginated-page { display: flex; flex-direction: column; height: 100%; min-height: 520px; box-sizing: border-box; }
 .paginated-card { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; box-sizing: border-box; }
@@ -100,7 +112,7 @@ body {
   background: var(--kt-surface);
   border-radius: var(--kt-radius);
   border: 1px solid var(--kt-line);
-  padding: 16px;
+  padding: var(--kt-space-page);
 }
 
 .status-dot {

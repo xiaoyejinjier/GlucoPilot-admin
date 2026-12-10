@@ -83,8 +83,8 @@ onBeforeUnmount(()=>{alive=false;epoch++;detailEpoch++;detail.value=null;cases.v
 </script>
 
 <template>
-  <div class="page-wrap paginated-page">
-    <div class="head"><div><h2 class="page-title">{{title}}<small v-if="doctorName&&mode==='workbench'"> · {{doctorName}}</small></h2><p class="text-muted">{{hints[mode]}}</p></div><div><el-button v-if="mode==='income'" @click="withdrawalsVisible=true">收入提现</el-button><el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button></div></div>
+  <div class="page-wrap paginated-page admin-page">
+    <div class="head admin-page-header admin-page-header--row"><div class="admin-heading-copy"><h2 class="page-title admin-page-title">{{title}}<small v-if="doctorName&&mode==='workbench'"> · {{doctorName}}</small></h2><p class="text-muted admin-page-description">{{hints[mode]}}</p></div><div class="admin-page-actions"><el-button v-if="mode==='income'" @click="withdrawalsVisible=true">收入提现</el-button><el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button></div></div>
     <div v-if="mode==='income'&&wallet" class="kt-card balance"><span class="text-muted">沙箱钱包余额</span><strong>¥{{money(wallet.balanceCents)}}</strong><span class="text-muted">{{wallet.activated?'沙箱测试余额，不涉及真实资金':'请在小程序“我的 → 钱包管理”开通钱包'}}</span></div>
     <div class="kt-card paginated-card">
       <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon class="mb16" />
@@ -101,11 +101,11 @@ onBeforeUnmount(()=>{alive=false;epoch++;detailEpoch++;detail.value=null;cases.v
       <div v-loading="detailLoading" class="detail-body">
         <template v-if="detail">
           <h3>{{detail.title}}</h3><p class="text-muted">{{detail.patientName}} · {{statusLabels[detail.status]}} · {{fmtTime(detail.createdAt)}}</p>
-          <template v-if="detail.detailsVisible"><h4>健康描述</h4><p class="full-text">{{detail.symptoms}}</p><h4>血糖情况</h4><p class="full-text">{{detail.glucoseNote||'未填写'}}</p><h4>用药与过敏</h4><p class="full-text">{{detail.medicationNote||'未填写'}}</p></template>
+          <template v-if="detail.detailsVisible"><h4 class="admin-section-title">健康描述</h4><p class="full-text">{{detail.symptoms}}</p><h4 class="admin-section-title">血糖情况</h4><p class="full-text">{{detail.glucoseNote||'未填写'}}</p><h4 class="admin-section-title">用药与过敏</h4><p class="full-text">{{detail.medicationNote||'未填写'}}</p></template>
           <el-alert v-else title="接诊后方可查看患者健康详情。" type="info" :closable="false" show-icon />
           <DoctorConversation v-if="visible&&detail.detailsVisible&&canManage" :id="detail.id" :enabled="visible&&detail.detailsVisible&&canManage"/>
           <el-form v-if="detail.canReply&&canManage" label-position="top" class="report-form" :disabled="saving"><el-form-item label="医生评估" required><el-input v-model="form.assessment" type="textarea" :rows="4" maxlength="3000" show-word-limit @input="attempt=''" /></el-form-item><el-form-item label="用药建议" required><el-input v-model="form.medicationAdvice" type="textarea" :rows="3" maxlength="2000" show-word-limit @input="attempt=''" /></el-form-item><el-form-item label="复查与就医建议" required><el-input v-model="form.followUpAdvice" type="textarea" :rows="3" maxlength="2000" show-word-limit @input="attempt=''" /></el-form-item></el-form>
-          <div v-if="detail.report?.access==='UNLOCKED'" class="report"><h4>医生评估</h4><p class="full-text">{{detail.report.assessment}}</p><h4>用药建议</h4><p class="full-text">{{detail.report.medicationAdvice}}</p><h4>复查与就医建议</h4><p class="full-text">{{detail.report.followUpAdvice}}</p></div>
+          <div v-if="detail.report?.access==='UNLOCKED'" class="report"><h4 class="admin-section-title">医生评估</h4><p class="full-text">{{detail.report.assessment}}</p><h4 class="admin-section-title">用药建议</h4><p class="full-text">{{detail.report.medicationAdvice}}</p><h4 class="admin-section-title">复查与就医建议</h4><p class="full-text">{{detail.report.followUpAdvice}}</p></div>
         </template>
       </div>
       <template #footer><el-button :disabled="saving" @click="visible=false">关闭</el-button><el-button v-if="detail?.canClaim&&canManage" type="primary" :loading="saving" @click="claim">确认接诊</el-button><el-button v-if="detail?.canReply&&canManage" type="primary" :loading="saving" @click="issue">出具问诊单</el-button></template>
@@ -113,5 +113,5 @@ onBeforeUnmount(()=>{alive=false;epoch++;detailEpoch++;detail.value=null;cases.v
   </div>
 </template>
 <style scoped>
-.head{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:16px}.page-title{margin:0 0 8px;font-size:22px}.page-title small{font-size:14px;font-weight:normal;color:var(--kt-muted)}.head p{margin:0;line-height:1.7}.balance{display:flex;align-items:center;gap:24px;margin-bottom:16px}.balance strong{font-size:28px;color:var(--kt-brand)}.detail-body{min-height:140px;max-height:calc(85vh - 140px);overflow-y:auto;padding-right:8px}.full-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;color:#4b5563}.report-form,.report{margin-top:24px;padding-top:20px;border-top:1px solid var(--kt-line)}h3{margin-top:0}h4{margin-bottom:8px}
+.page-title small{font-size:14px;font-weight:normal;color:var(--kt-muted)}.balance{display:flex;align-items:center;gap:24px;margin-bottom:16px}.balance strong{font-size:28px;color:var(--kt-brand)}.detail-body{min-height:140px;max-height:calc(85vh - 140px);overflow-y:auto;padding-right:8px}.full-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;color:#4b5563}.report-form,.report{margin-top:24px;padding-top:20px;border-top:1px solid var(--kt-line)}h3{margin-top:0}h4{margin-bottom:8px}
 </style>

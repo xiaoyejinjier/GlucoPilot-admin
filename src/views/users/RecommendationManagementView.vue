@@ -1,8 +1,8 @@
 <template>
-  <div class="page-wrap recommendation-page">
-    <div class="heading">
-      <div><h2>推荐管理</h2><p class="text-muted">查看用户实际可见文章的前 20 名、兴趣向量和评分过程。</p></div>
-      <div class="user-picker">
+  <div class="page-wrap recommendation-page admin-page">
+    <div class="heading admin-page-header admin-page-header--row">
+      <div class="admin-heading-copy"><h2 class="admin-page-title">推荐管理</h2><p class="text-muted admin-page-description">查看用户实际可见文章的前 20 名、兴趣向量和评分过程。</p></div>
+      <div class="user-picker admin-page-actions">
         <el-select v-model="selectedUser" filterable remote :remote-method="searchUsers" :loading="usersLoading"
           placeholder="搜索用户昵称或手机号" @change="loadReport">
           <el-option v-for="user in users" :key="user.id" :value="String(user.id)" :label="`${user.nickname} · ${user.phone || 'ID ' + user.id}`" />
@@ -27,7 +27,7 @@
           </el-collapse-item></el-collapse>
         </div>
         <div class="kt-card vector-card">
-          <div class="section-heading"><h3>用户兴趣向量</h3><span class="text-muted">L2 范数 {{ number(report.vectorNorm) }} · 从 {{ report.historyStart }} 起</span></div>
+          <div class="section-heading"><h3 class="admin-section-title">用户兴趣向量</h3><span class="text-muted">L2 范数 {{ number(report.vectorNorm) }} · 从 {{ report.historyStart }} 起</span></div>
           <el-table :data="report.vector" row-key="tagId" max-height="270" empty-text="暂无兴趣向量">
             <el-table-column prop="name" label="标签" min-width="150" />
             <el-table-column label="原始权重" min-width="120"><template #default="{ row }">{{ number(row.rawWeight) }}</template></el-table-column>
@@ -36,7 +36,7 @@
           </el-table>
         </div>
         <div class="kt-card rankings">
-          <div class="section-heading"><h3>文章推荐前 20 名</h3><span class="text-muted">展示值已四舍五入，排序使用原始精度</span></div>
+          <div class="section-heading"><h3 class="admin-section-title">文章推荐前 20 名</h3><span class="text-muted">展示值已四舍五入，排序使用原始精度</span></div>
           <el-table :data="report.articles" row-key="id" empty-text="该用户暂无可推荐文章">
             <el-table-column type="index" label="排名" width="65" />
             <el-table-column label="文章 / 发布人" min-width="230"><template #default="{ row }"><div class="article-title">{{ row.title }}</div><div class="article-author">{{ row.author }} · #{{ row.id }}</div><div class="tags"><el-tag v-for="tag in row.tags" :key="tag.tagId" size="small" effect="plain">{{ tag.name }}</el-tag></div></template></el-table-column>
@@ -127,7 +127,7 @@ void searchUsers('')
 </script>
 
 <style scoped>
-.heading{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:18px}.heading h2{margin:0;font-size:20px}.heading p{margin:8px 0 0;font-size:13px}.user-picker{display:flex;gap:12px;align-items:center}.user-picker .el-select{width:290px}.report-area{min-height:300px}.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:18px}.summary .kt-card{display:flex;flex-direction:column;gap:10px}.summary span,.summary small{color:var(--kt-muted);font-size:12px}.summary strong{font-size:22px;color:var(--kt-ink);word-break:break-word}.summary strong.time{font-size:16px}.summary strong small{font-weight:400}.notice{margin-bottom:16px}.flow-card,.vector-card{margin-bottom:18px}.flow-card :deep(.el-collapse){border:0}.flow-card :deep(.el-collapse-item__header){height:34px;line-height:1.5;font-weight:600}.flow-card :deep(.el-collapse-item__wrap){border:0}.steps{margin:14px 0;padding-left:22px;line-height:2;color:var(--kt-muted)}.formula{padding:12px;border-radius:10px;background:var(--kt-bg);font-weight:600}.section-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}.section-heading h3{margin:0;font-size:16px}.section-heading span{font-size:12px}.article-title{font-weight:600;line-height:1.6}.article-author{margin-top:4px;color:var(--kt-muted);font-size:12px}.tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}.total-score{color:var(--kt-brand);font-size:16px}.dialog-title{margin-top:0}.calculation{margin-top:18px;padding:16px;background:var(--kt-bg);border-radius:12px;line-height:1.8;overflow-wrap:anywhere}.calculation p{margin:6px 0}
+.user-picker .el-select{width:290px}.report-area{min-height:300px}.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:18px}.summary .kt-card{display:flex;flex-direction:column;gap:10px}.summary span,.summary small{color:var(--kt-muted);font-size:12px}.summary strong{font-size:22px;color:var(--kt-ink);word-break:break-word}.summary strong.time{font-size:16px}.summary strong small{font-weight:400}.notice{margin-bottom:16px}.flow-card,.vector-card{margin-bottom:18px}.flow-card :deep(.el-collapse){border:0}.flow-card :deep(.el-collapse-item__header){height:34px;line-height:1.5;font-weight:600}.flow-card :deep(.el-collapse-item__wrap){border:0}.steps{margin:14px 0;padding-left:22px;line-height:2;color:var(--kt-muted)}.formula{padding:12px;border-radius:10px;background:var(--kt-bg);font-weight:600}.section-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}.section-heading h3{margin:0;font-size:16px}.section-heading span{font-size:12px}.article-title{font-weight:600;line-height:1.6}.article-author{margin-top:4px;color:var(--kt-muted);font-size:12px}.tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}.total-score{color:var(--kt-brand);font-size:16px}.dialog-title{margin-top:0}.calculation{margin-top:18px;padding:16px;background:var(--kt-bg);border-radius:12px;line-height:1.8;overflow-wrap:anywhere}.calculation p{margin:6px 0}
 @media(max-width:1100px){.heading{align-items:flex-start;flex-direction:column}.summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.summary{grid-template-columns:1fr}.user-picker{width:100%}.user-picker .el-select{flex:1;min-width:0}.section-heading{align-items:flex-start;flex-direction:column}}
 </style>

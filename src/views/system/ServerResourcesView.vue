@@ -1,7 +1,7 @@
 <template>
-  <div class="page-wrap resource-page">
-    <div class="resource-head">
-      <div><h2>服务器资源</h2><p class="text-muted">整台服务器与本项目容器的真实资源采样，每 10 秒刷新。</p></div>
+  <div class="page-wrap resource-page admin-page">
+    <div class="resource-head admin-page-header admin-page-header--row">
+      <div class="admin-heading-copy"><h2 class="admin-page-title">服务器资源</h2><p class="text-muted admin-page-description">整台服务器与本项目容器的真实资源采样，每 10 秒刷新。</p></div>
       <el-button :icon="Refresh" :loading="loading" @click="poller.refresh()">刷新</el-button>
     </div>
     <el-alert v-if="transportError" :title="`刷新失败：${transportError}`" description="当前值不会被替换为零；请检查连接或登录状态。" type="error" :closable="false" show-icon />
@@ -18,12 +18,12 @@
         <section class="kt-card metric"><span class="metric-label">宿主机运行时长</span><strong class="uptime">{{ formatUptime(host!.uptimeSeconds) }}</strong><span>Swap {{ formatBytes(host!.swapUsedBytes) }} / {{ formatBytes(host!.swapTotalBytes) }}</span><span>此处不是 Java 进程运行时长</span></section>
       </div>
       <section class="kt-card trend">
-        <h3>CPU 与内存趋势</h3><p class="text-muted">最近 {{ snapshot.history.length }} 次真实采样，最多保留 60 次（约 10 分钟）；CPU 首次采样为空。</p>
+        <h3 class="admin-section-title">CPU 与内存趋势</h3><p class="text-muted">最近 {{ snapshot.history.length }} 次真实采样，最多保留 60 次（约 10 分钟）；CPU 首次采样为空。</p>
         <EChart v-if="snapshot.history.length" :option="chartOption" height="300px" />
         <el-empty v-else description="等待历史采样" />
       </section>
       <section class="kt-card">
-        <h3>本项目容器</h3>
+        <h3 class="admin-section-title">本项目容器</h3>
         <el-alert v-if="!snapshot.containersAvailable" title="容器采集暂不可用，请检查采集器的 Docker 访问。" type="warning" :closable="false" />
         <el-table :data="snapshot.containers" row-key="name" :empty-text="snapshot.containersAvailable ? '当前未发现本项目容器' : '尚未取得容器数据'">
           <el-table-column prop="name" label="容器" min-width="240" show-overflow-tooltip />
@@ -82,9 +82,8 @@ onBeforeUnmount(() => { document.removeEventListener('visibilitychange', visibil
 </script>
 
 <style scoped>
-.resource-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-h2 { margin: 0; font-size: 20px; } h3 { margin: 0 0 12px; font-size: 15px; }
-.resource-head p, .trend p { margin: 8px 0 16px; font-size: 13px; }
+h3 { margin: 0 0 12px; font-size: 15px; }
+.trend p { margin: 8px 0 16px; font-size: 13px; }
 .sample-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 16px 0; color: #667085; font-size: 13px; }
 .metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
 .metric { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
