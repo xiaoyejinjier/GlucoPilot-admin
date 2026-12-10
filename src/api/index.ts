@@ -11,7 +11,7 @@ import type {
 ModerationHitAuditRow, LocalizationAuditRow,
   AccountStatus, AppUser, Banner, DashboardStats, DeviceCloudAuthStatus, DeviceItem, DevicePageResult, DeviceSyncLogItem,
   DeviceSyncSamples,
-  Feedback, FeedbackStatus, FeedbackType, FoodCategory, FoodItem,
+  Feedback, FeedbackStatus, FeedbackType, FoodCategory, FoodItem, FoodTag, FoodTagSavePayload,
   HealthArchive, MediaBizType, News, NineSlotResult, OpsAuditLogListData, OpsAuditLogPageResult,
   OpsAuditLogQuery, OpsAuditLogRawRow, OpsAuditLogRow, Role, UserCancellationTrace
 } from '@/types'
@@ -111,7 +111,9 @@ function mapFood(f: FoodItem): FoodItem {
     description: f.description || '',
     image: f.image || '',
     enabled: !!f.enabled,
-    updatedAt: f.updatedAt || ''
+    updatedAt: f.updatedAt || '',
+    tagCodes: Array.isArray(f.tagCodes) ? f.tagCodes : [],
+    tags: Array.isArray(f.tags) ? f.tags : []
   } as FoodItem
 }
 
@@ -325,7 +327,7 @@ const remote = {
     const data = await get<PageData<FoodItem> | FoodItem[]>('/admin/v1/foods?pageNum=1&pageSize=100')
     return (Array.isArray(data) ? data : (data.records || [])).map(mapFood)
   },
-  async pageFoods(params: { pageNum: number; pageSize: number; keyword?: string; categoryId?: number; enabled?: boolean; pendingReview?: boolean }) {
+  async pageFoods(params: { pageNum: number; pageSize: number; keyword?: string; categoryId?: number; enabled?: boolean; pendingReview?: boolean; tagCode?: string }) {
     const page = await get<PageData<FoodItem>>(`/admin/v1/foods?${queryString(params)}`)
     if (!page || Array.isArray(page) || !Array.isArray(page.records) || !Number.isFinite(Number(page.total))) {
       throw new Error('食品接口未返回分页数据，请确认后端已更新并重启')
@@ -341,7 +343,9 @@ const remote = {
       gi: f.gi,
       image: f.image,
       description: f.description,
-      enabled: f.enabled
+      enabled: f.enabled,
+      // null 表示不改标签；这里始终提交数组，等价于「以弹窗勾选结果为准」
+      tagCodes: Array.isArray(f.tagCodes) ? f.tagCodes : []
     }
     const saved = f.id && Number(f.id) > 0
       ? await put<FoodItem>(`/admin/v1/foods/${f.id}`, body)
@@ -355,11 +359,31 @@ const remote = {
       description: saved.description || '',
       image: saved.image || '',
       enabled: !!saved.enabled,
-      updatedAt: saved.updatedAt || ''
+      updatedAt: saved.updatedAt || '',
+      tagCodes: Array.isArray(saved.tagCodes) ? saved.tagCodes : [],
+      tags: Array.isArray(saved.tags) ? saved.tags : []
     } as FoodItem
   },
   async removeFood(id: number) {
     await del(`/admin/v1/foods/${id}`)
+  },
+
+  /* ------- 成分属性标签字典 ------- */
+  async listFoodTags(includeDisabled = false) {
+    const list = await get<FoodTag[]>(`/admin/v1/food-tags?includeDisabled=${includeDisabled}`)
+    return (list || []).map((t) => numId(t))
+  },
+  async createFoodTag(payload: FoodTagSavePayload) {
+    return numId(await post<FoodTag>('/admin/v1/food-tags', payload))
+  },
+  async updateFoodTag(id: number, payload: FoodTagSavePayload) {
+    return numId(await put<FoodTag>(`/admin/v1/food-tags/${id}`, payload))
+  },
+  async removeFoodTag(id: number) {
+    await del(`/admin/v1/food-tags/${id}`)
+  },
+  async saveFoodTagSuitability(id: number, tier: string | null, adviceText?: string | null) {
+    return numId(await put<FoodTag>(`/admin/v1/food-tags/${id}/suitability`, { tier, adviceText: adviceText || null }))
   },
 
   async listUsers() {
