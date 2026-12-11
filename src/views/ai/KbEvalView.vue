@@ -352,8 +352,8 @@ onMounted(() => loadRuns())
             <span class="metric-value" :class="metricClass('mrr', Number(detail.run.mrr))">{{ pct(Number(detail.run.mrr)) }}</span>
           </div>
           <div class="metric">
-            <span class="metric-label">引用准确率</span>
-            <span class="metric-value" :class="metricClass('citation', Number(detail.run.citationAcc))">{{ pct(Number(detail.run.citationAcc)) }}</span>
+            <span class="metric-label">引用准确率（旧）</span>
+            <span class="metric-value metric-muted" :title="'旧口径：与下方「检索精确率」同分子分母，保留只为和 V145 之前的历史批次对比'">{{ pct(Number(detail.run.citationAcc)) }}</span>
           </div>
           <div class="metric">
             <span class="metric-label">检索精确率</span>
