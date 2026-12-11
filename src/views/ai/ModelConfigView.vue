@@ -315,10 +315,10 @@
           <span class="text-muted inline-tip">原因会落库并在列表里显示，方便事后追溯</span>
         </el-form-item>
 
-        <el-form-item v-if="isEdit && editing && editing.lastTestAt" label="最近测试">
+        <el-form-item v-if="isEdit && drawerTest" label="最近测试">
           <span class="text-muted" style="font-size: 12px">
-            {{ editing.lastTestOk ? '成功' : '失败' }} · {{ fmtTime(editing.lastTestAt) }} ·
-            {{ editing.lastTestMessage || '无详情' }}
+            {{ drawerTest.ok ? '成功' : '失败' }} · {{ fmtTime(drawerTest.at) }} ·
+            {{ drawerTest.message }}
           </span>
         </el-form-item>
 
@@ -333,7 +333,7 @@
           <div class="test-advice">{{ dialogTest.advice }}</div>
           <div v-if="dialogTest.modelEcho" class="text-muted">上游回显模型：{{ dialogTest.modelEcho }}</div>
           <el-collapse v-if="dialogTest.message" class="test-collapse">
-            <el-collapse-item title="展开原始错误摘要" name="message">
+            <el-collapse-item :title="dialogTest.ok ? '展开上游返回摘要' : '展开原始错误摘要'" name="message">
               <div class="test-raw">{{ dialogTest.message }}</div>
             </el-collapse-item>
           </el-collapse>
@@ -732,12 +732,46 @@ async function save() {
   }
 }
 
+/**
+ * 对话框「最近测试」这一行的数据源。
+ *
+ * <p>为什么不让模板直接读 {@code editing.lastTestMessage}：编辑时 {@code openDialog} 会先拿列表行、
+ * 再用详情接口的响应**整个替换** {@code editing.value}——快照对象换过一次，任何"测试完只改快照"
+ * 的写法都依赖对象同一性与响应式代理的细节才生效，线上表现就是"下面提示成功了、上面还写着旧错误"。
+ * 这里改成显式优先级：本次刚跑完的 {@code dialogTest} 最权威，没有才回落到库里记录的那次。
+ */
+const drawerTest = computed(() => {
+  if (dialogTest.value) {
+    return {
+      ok: dialogTest.value.ok,
+      at: editing.value?.lastTestAt || nowStr(),
+      message: dialogTest.value.advice || dialogTest.value.message || '无详情'
+    }
+  }
+  const current = editing.value
+  if (!current || !current.lastTestAt) return null
+  return { ok: current.lastTestOk, at: current.lastTestAt, message: current.lastTestMessage || '无详情' }
+})
+
+/**
+ * 把一次测试结果写回列表行，并同步对话框里的那一份快照。
+ *
+ * <p>为什么必须同步 {@code editing}：对话框打开时 {@code editing} 先是列表行的引用、随后被详情
+ * 响应替换，只更新 {@code list} 会让「最近测试」那一行继续显示上一次的失败摘要——用户看到的就是
+ * 「刚才明明成功了，下面还写着那条 400」。
+ */
 function applyTestResult(id: string, res: AiModelTestResult) {
   const row = list.value.find((item) => item.id === id)
   if (!row) return
+  const at = nowStr()
   row.lastTestOk = res.ok
   row.lastTestMessage = res.advice || res.message
-  row.lastTestAt = nowStr()
+  row.lastTestAt = at
+  if (editing.value && editing.value.id === id) {
+    editing.value.lastTestOk = res.ok
+    editing.value.lastTestMessage = row.lastTestMessage
+    editing.value.lastTestAt = at
+  }
 }
 
 /** 测试由后端真发上游请求，可能超过 request.ts 的 15s 前端超时，这里换成更可操作的提示。 */
