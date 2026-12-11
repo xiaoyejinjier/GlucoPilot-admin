@@ -1,4 +1,4 @@
-import { get, post, put } from '@/utils/request'
+import { del, get, post, put } from '@/utils/request'
 import type { DoctorProfile } from './consultations'
 
 export interface DoctorAccount {
@@ -18,7 +18,8 @@ const query = (pageNum: number, pageSize: number) => `pageNum=${pageNum}&pageSiz
 export const doctorApi = {
   accounts: (pageNum: number, pageSize: number) => get<Page<DoctorAccount>>(`/admin/v1/doctor-accounts?${query(pageNum,pageSize)}`),
   create: (id: string, form: { username: string; password: string }) => post(`/admin/v1/doctor-accounts/${encodeURIComponent(id)}`,form),
-  update: (id: string, form: { status: number; password?: string }) => put(`/admin/v1/doctor-accounts/${encodeURIComponent(id)}`,form),
+  update: (id: string, form: { status: number; password?: string; username?: string; opsId?: string }) => put(`/admin/v1/doctor-accounts/${encodeURIComponent(id)}`,form),
+  remove: (id: string, opsId: string) => del(`/admin/v1/doctor-accounts/${encodeURIComponent(id)}?opsId=${encodeURIComponent(opsId)}`),
   permissions: () => get<{permissions: string[]}>('/admin/v1/doctor-role-permissions'),
   savePermissions: (permissions: string[]) => put('/admin/v1/doctor-role-permissions',{permissions}),
   workbench: (pageNum: number, pageSize: number) => get<{doctor: DoctorProfile; requests: Page<DoctorCase>}>(`/admin/v1/doctor/workbench?${query(pageNum,pageSize)}`),
