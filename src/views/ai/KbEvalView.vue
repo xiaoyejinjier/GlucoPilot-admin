@@ -18,8 +18,8 @@
  *       这里只是可自动化的代理口径；</li>
  *   <li>越界应答 / 过度拒答：问库外内容却照答 / 库里有答案却拒答（V145）。检索层判不出「模型是否作答」，
  *       两列为 null，等接了裁判模型再填；</li>
- *   <li>片段引用率（旧）与含越界片段（旧）：只认白名单那 1 篇，在 topK=5、同文档≤2 条时必然接近
- *       40% / 100%，属结构性上限而非质量问题，仅作历史对照保留。</li>
+ *   <li>片段引用率（旧）与含越界片段（旧）：后者在可接受集只有 1 篇时恒为 100%，前者与检索精确率
+ *       同公式。二者已停止计算（新批次写 null），只有历史批次才渲染这两列。</li>
  * </ul>
  */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
@@ -109,6 +109,27 @@ function rerankHint(row: KbEvalRunRow) {
   return `本轮开启重排：候选 ${row.rerankCandidates ?? '?'} 条 → 结果 ${row.topK ?? '?'} 条`
 }
 
+/**
+ * 旧口径是否还需要展示。
+ *
+ * <p>V149 起后端不再计算 `citation_acc`（与检索精确率同公式）与 `unsupported`
+ * （可接受集只有 1 篇时恒为 100% 的恒真式），新批次这两列写 NULL。
+ * 这里只在「所有批次都还没有新指标」时才把旧列渲染出来——否则同一张表里
+ * 会出现两个名字不同、数字相同的指标，读表的人必然误以为是两个维度。</p>
+ */
+const showLegacyColumns = computed(() =>
+  (runs.value || []).some((r) => r.citationAcc !== null && r.citationAcc !== undefined)
+  && (runs.value || []).every((r) => r.retrievalPrecision === null || r.retrievalPrecision === undefined),
+)
+
+/** 详情页的旧口径指标：只有这一轮确实是旧批次（没有新指标）时才显示。 */
+const isLegacyRun = computed(() => {
+  const run = detail.value?.run
+  if (!run) return false
+  return (run.retrievalPrecision === null || run.retrievalPrecision === undefined)
+    && (run.citationAcc !== null && run.citationAcc !== undefined)
+})
+
 const detailSummary = computed(() => {
   if (!detail.value) return null
   const results = detail.value.results || []
@@ -190,7 +211,7 @@ onMounted(() => loadRuns())
       <p class="description admin-page-description">
         只评检索层：召回到没召回到、排得靠不靠前、引用有没有越界。答案生成不在这里评（需要裁判模型，噪声大且贵）。
         每轮会落一行批次，指标留档，方便把「改切片参数前后」「开/关重排」「topK 3 与 5」并排比较。
-        表头分三组：<b>检索质量</b>（Recall@5 / MRR / 检索精确率）、<b>引文</b>（引文召回 / CAS 代理 / 片段引用率旧）、
+        表头分三组：<b>检索质量</b>（Recall@5 / MRR / 检索精确率）、<b>引文</b>（引文召回 / CAS 代理）、
         <b>范围合规</b>（首位越界 / 越界应答 / 过度拒答）。「检索精确率」按可接受集判，比旧的「片段引用率」宽容；
         「越界应答」「过度拒答」要判模型有没有作答，检索层给不出，当前显示「—」。
         注意越界率的分母是「配了必需集/白名单的题」，不限文档的题不计入；旧口径「5 条里出现过一条越界」在
@@ -279,10 +300,10 @@ onMounted(() => loadRuns())
               </el-tooltip>
             </template>
           </el-table-column>
-          <el-table-column label="片段引用率(旧)" width="120">
+          <el-table-column v-if="showLegacyColumns" label="片段引用率(旧)" width="120">
             <template #default="{ row }">
               <el-tooltip
-                content="旧口径：只认白名单那 1 篇。topK=5 且同文档最多 2 条时上限约 40%，属结构性上限而非质量问题。"
+                content="旧口径：只认白名单那 1 篇。topK=5 且同文档最多 2 条时上限约 40%，属结构性上限而非质量问题；新批次已停止计算此列。"
                 placement="top"
               >
                 <span class="metric-muted">{{ pct(Number(row.citationAcc)) }}</span>
@@ -351,9 +372,9 @@ onMounted(() => loadRuns())
             <span class="metric-label">MRR</span>
             <span class="metric-value" :class="metricClass('mrr', Number(detail.run.mrr))">{{ pct(Number(detail.run.mrr)) }}</span>
           </div>
-          <div class="metric">
+          <div v-if="isLegacyRun" class="metric">
             <span class="metric-label">引用准确率（旧）</span>
-            <span class="metric-value metric-muted" :title="'旧口径：与下方「检索精确率」同分子分母，保留只为和 V145 之前的历史批次对比'">{{ pct(Number(detail.run.citationAcc)) }}</span>
+            <span class="metric-value metric-muted" :title="'旧口径：与「检索精确率」同分子分母。V149 起新批次不再计算，这里只在历史批次出现'">{{ pct(Number(detail.run.citationAcc)) }}</span>
           </div>
           <div class="metric">
             <span class="metric-label">检索精确率</span>
@@ -379,11 +400,11 @@ onMounted(() => loadRuns())
             <span class="metric-label">过度拒答</span>
             <span class="metric-value metric-muted">{{ pct(detail.run.overRefusalRate) }}</span>
           </div>
-          <div class="metric">
+          <div v-if="isLegacyRun" class="metric">
             <span class="metric-label">片段引用率（旧）</span>
             <span class="metric-value metric-muted">{{ pct(Number(detail.run.citationAcc)) }}</span>
           </div>
-          <div class="metric">
+          <div v-if="isLegacyRun" class="metric">
             <span class="metric-label">含越界片段（旧）</span>
             <span class="metric-value metric-muted">{{ pct(Number(detail.run.unsupported)) }}</span>
           </div>
