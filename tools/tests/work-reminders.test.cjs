@@ -168,7 +168,7 @@ test('八类待办支持全部已读，文章终审和异常事件可准确定�
   const p=feed(),types=['REPORT','FEEDBACK','FOOD_REVIEW','GLUCOSE_UPDATE','DOCTOR_REVIEW','WITHDRAWAL_REVIEW','ARTICLE_REVIEW','GLUCOSE_PENDING']
   const items=types.map(type=>({type,title:type,count:1,pendingCount:1,revision:'c'.repeat(64),recordId:'10'}))
   p.state.calls[0].resolve({total:8,items});await tick()
-  p.open(items[6]);assert.equal(p.state.routes[0].path,'/content/community');assert.equal(p.state.routes[0].query.state,'PENDING_ADMIN')
+  p.open(items[6]);assert.equal(p.state.routes[0].path,'/content/community');assert.equal(p.state.routes[0].query.state,'REVIEW_REQUIRED')
   p.open(items[7]);assert.equal(p.state.routes[1].path,'/user-service/glucose-alerts');assert.equal(p.state.routes[1].query.recordId,'10')
   const saving=p.markRead();assert.equal(Object.keys(p.state.reads[0].revisions).length,8);p.state.reads[0].resolve();await saving
   assert.equal(p.summary.value.total,0);assert.ok(p.summary.value.items.every(item=>item.pendingCount===1));p.dispose()

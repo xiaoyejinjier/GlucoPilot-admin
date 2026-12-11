@@ -8,9 +8,9 @@ const deferred = () => {let resolve;const promise = new Promise(r=>{resolve=r});
 const report={id:'9',target_type:'ARTICLE',target_id:'7',reason:'MISINFORMATION',details:'内容存在问题',state:'OPEN',reporter_id:'2',target_content:'被举报的文章正文'}
 const article={id:'7',title:'投稿文章',source:'COMMUNITY',author:{nickname:'用户小明',key:'u2'},state:'PENDING_ADMIN',revision:3,aiVerdict:'PASS',body:'文章正文',tags:[]}
 function page(options={}) {
-  const state={calls:[],warnings:[],successes:[],errors:[],reminderRefreshes:0,watchers:[],routes:[],confirmations:[]}, route={path:options.path || '/content/community',query:{}}
+  const state={calls:[],warnings:[],successes:[],errors:[],reminderRefreshes:0,watchers:[],routes:[],confirmations:[]}, route={path:options.path || '/content/community',query:options.query || {}}
   const auth={role:options.role || 'admin',hasPermission:()=>options.permission !== false}
-  const defaults={articles:async()=>({records:[article],total:1}),reports:async()=>({records:[report],total:1}),article:async()=>({...article}),review:async()=>({...article,state:'PUBLISHED'}),resolve:async()=>({}),...options.api}
+  const defaults={articles:async()=>({records:[article],total:1}),reports:async()=>({records:[report],total:1}),article:async()=>({...article}),review:async()=>({...article,state:'PUBLISHED'}),resolve:async()=>({}),retryAi:async()=>({}),...options.api}
   const api=new Proxy({}, {get:(_t,key)=>(...args)=>{state.calls.push({key,args});return defaults[key](...args)}})
   const deps={
     vue:{ref:v=>({value:v}),computed:get=>({get value(){return get()}}),watch:(get,callback,opts)=>{state.watchers.push({get,callback});if(opts?.immediate)callback()},onBeforeUnmount(){}},
@@ -20,7 +20,7 @@ function page(options={}) {
   }
   const script=parse(fs.readFileSync(path.join(root,'src/views/content/CommunityReviewView.vue'),'utf8')).descriptor.scriptSetup.content
   const module={exports:{}}
-  vm.runInNewContext(ts.transpileModule(script+'\nmodule.exports={viewComments,load,search,resetFilters,openReport,openArticle,editArticle,unpublishArticle,removeArticle,resolveReport,decide,note,resolution,selectedReport,selectedArticle,drawer,canReview,saving,status,source,keyword,pageNum,articles,reports,detailError};',{
+  vm.runInNewContext(ts.transpileModule(script+'\nmodule.exports={viewComments,load,search,resetFilters,openReport,openArticle,editArticle,unpublishArticle,removeArticle,resolveReport,decide,retryAi,note,resolution,selectedReport,selectedArticle,drawer,canReview,saving,status,source,keyword,pageNum,articles,reports,detailError};',{
     compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
   }).outputText,{module,exports:module.exports,require:key=>{assert.ok(deps[key],key);return deps[key]}})
   return {...module.exports,state,route,auth}
@@ -160,4 +160,23 @@ test('审核与举报API统一使用管理端前缀及版本字段',async()=>{
   assert.equal(calls[1].body.revision,3);assert.match(calls[2].url,/^\/admin\/v1\/community\/reports\/9\/resolve$/)
   await api.articles('',1,'COMMUNITY',' 小明 ')
   const url=new URL(calls[3].url,'https://example.invalid');assert.equal(url.searchParams.get('keyword'),'小明');assert.equal(url.searchParams.get('source'),'COMMUNITY');assert.equal(url.searchParams.has('status'),false)
+})
+
+test('管理员可重新初审异常或未通过文章，等待终审和无权限状态不会发起重试',async()=>{
+ for(const state of ['AI_ERROR','AI_REJECTED']){
+  const p=page();await flush();p.selectedArticle.value={...article,state};await p.retryAi()
+  assert.equal(p.state.calls.filter(c=>c.key==='retryAi').length,1)
+  assert.equal(p.state.calls.find(c=>c.key==='retryAi').args[0],'7')
+ }
+ const waiting=page();await flush();waiting.selectedArticle.value=article;await waiting.retryAi()
+ assert.equal(waiting.state.calls.filter(c=>c.key==='retryAi').length,0)
+ const denied=page({permission:false});await flush();denied.selectedArticle.value={...article,state:'AI_ERROR'};await denied.retryAi()
+ assert.equal(denied.state.calls.filter(c=>c.key==='retryAi').length,0)
+})
+
+test('文章审核提醒进入待处理集合，同时保留原有仅终审筛选链接',async()=>{
+ for(const state of ['REVIEW_REQUIRED','PENDING_ADMIN']){
+  const p=page({query:{state,reminder:'1'}});await flush()
+  assert.equal(p.status.value,state);assert.equal(p.state.calls[0].args[0],state)
+ }
 })
