@@ -1262,6 +1262,13 @@ export interface KbEvalRunRow {
   citationAcc: number | null
   /** 出现越界引用的用例比例，越小越好。 */
   unsupported: number | null
+  /**
+   * 首位越界率：返回的第一条片段不在白名单内的题占比（V144）。
+   *
+   * <p>与 `unsupported` 的区别是"只看第一名"。旧口径在 topK=5 + 同文档 ≤2 条时恒为 100%，
+   * 量不出好坏；这一列才回答"排在最前面的那条引对了吗"。</p>
+   */
+  top1Unsupported: number | null
   status: string
   startedAt: string | null
   finishedAt: string | null

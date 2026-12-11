@@ -11,7 +11,9 @@
  *   <li>Recall@5：有相关块进前 5 的<b>题目</b>占比；</li>
  *   <li>MRR：首个命中名次的倒数均值，看"排得靠不靠前"；</li>
  *   <li>引用准确率：返回<b>片段</b>中属于允许文档的比例；</li>
- *   <li>越界率：出现不该引用的文档的<b>有白名单的题目</b>占比（不限文档的题不计入分母，
+ *   <li>越界率（首位）：返回第一名不在白名单内的题占比（V144 起）——旧口径在 topK=5 时恒为 100%，
+ *       量不出好坏，见 {@code top1Unsupported}。</li>
+ *   <li>含越界片段：旧口径，出现不该引用的文档的<b>有白名单的题目</b>占比（不限文档的题不计入分母，
  *       否则会被稀释成好看的假象），风险信号。</li>
  * </ul>
  */
@@ -183,7 +185,9 @@ onMounted(() => loadRuns())
       <p class="description admin-page-description">
         只评检索层：召回到没召回到、排得靠不靠前、引用有没有越界。答案生成不在这里评（需要裁判模型，噪声大且贵）。
         每轮会落一行批次，指标留档，方便把「改切片参数前后」「开/关重排」「topK 3 与 5」并排比较。
-        注意越界率的分母是「写了白名单的题」，不限文档的题不计入，也不要用它和 Recall 直接比大小。
+        注意越界率的分母是「写了白名单的题」，不限文档的题不计入；而且旧口径「5 条里出现过一条越界」在
+        topK=5、同文档最多 2 条时恒为 100%，所以看板上的「越界率」改成了只看第一名的首位越界率，
+        「含越界片段」只作参考，不要拿它和 Recall 直接比大小。
       </p>
     </div>
 
@@ -240,9 +244,26 @@ onMounted(() => loadRuns())
             <span :class="metricClass('citation', Number(row.citationAcc))">{{ pct(Number(row.citationAcc)) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="越界率" width="88">
+        <el-table-column label="越界率" width="96">
           <template #default="{ row }">
-            <span :class="metricClass('unsupported', Number(row.unsupported))">{{ pct(Number(row.unsupported)) }}</span>
+            <el-tooltip
+              content="只看返回的第一名在不在白名单内（首位越界率）。旧口径「5 条里出现过一条越界」在 topK=5、同文档≤2 条时恒为 100%，量不出好坏，因此改看这一列。"
+              placement="top"
+            >
+              <span :class="metricClass('unsupported', Number(row.top1Unsupported))">
+                {{ pct(Number(row.top1Unsupported)) }}
+              </span>
+            </el-tooltip>
+          </template>
+        </el-table-column>
+        <el-table-column label="含越界片段" width="104">
+          <template #default="{ row }">
+            <el-tooltip
+              content="旧口径：5 条结果里只要出现过一条白名单外文档就算这题越界。topK=5 且白名单只有 1 篇时，最多 2 条能来自白名单，所以它必然接近 100%，属于结构性上限而非质量问题。"
+              placement="top"
+            >
+              <span class="metric-muted">{{ pct(Number(row.unsupported)) }}</span>
+            </el-tooltip>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="76">
@@ -277,8 +298,12 @@ onMounted(() => loadRuns())
             <span class="metric-value" :class="metricClass('citation', Number(detail.run.citationAcc))">{{ pct(Number(detail.run.citationAcc)) }}</span>
           </div>
           <div class="metric">
-            <span class="metric-label">越界率</span>
-            <span class="metric-value" :class="metricClass('unsupported', Number(detail.run.unsupported))">{{ pct(Number(detail.run.unsupported)) }}</span>
+            <span class="metric-label">越界率（首位）</span>
+            <span class="metric-value" :class="metricClass('unsupported', Number(detail.run.top1Unsupported))">{{ pct(Number(detail.run.top1Unsupported)) }}</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">含越界片段</span>
+            <span class="metric-value metric-muted">{{ pct(Number(detail.run.unsupported)) }}</span>
           </div>
         </div>
       </div>
@@ -394,6 +419,10 @@ onMounted(() => loadRuns())
 }
 .metric-bad {
   color: #d64545;
+}
+/* 结构性上限的指标：不着色，避免被当成"质量差" */
+.metric-muted {
+  color: #8a9099;
 }
 .rerank-off {
   color: #8a9099;
