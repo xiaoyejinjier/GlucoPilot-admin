@@ -1499,16 +1499,31 @@ export const kbDocApi = {
 }
 
 /**
+ * 知识库评测一轮的最长等待时间（10 分钟）。
+ *
+ * <p>评测是**同步**接口：后端逐条检索完才返回，36 条用例几十秒到数分钟。前端默认 15s 会先 abort，
+ * 于是出现「提示请求超时、但后端其实跑完了还落了一行批次」的错位。这里给足 10 分钟，
+ * 并让页面显示已等待秒数，用户至少知道它还在跑。
+ */
+const EVAL_RUN_TIMEOUT = { timeout: 600_000 }
+
+/**
  * 知识库评测：跑一轮、看历史、看逐题明细。
  *
  * <p>评测只测检索层（召回/名次/引用范围），不测答案生成——所以这里的指标都能
  * 从「检索返回了哪些块」直接算出来，不需要裁判模型。</p>
  */
 export const kbEvalApi = {
-  /** 跑一轮。同步执行，几十条用例秒级到分钟级；topK 后端会夹到 [1,5]。 */
+  /**
+   * 跑一轮。同步执行，几十条用例秒级到分钟级；topK 后端会夹到 [1,5]。
+   *
+   * <p>必须显式放宽超时：默认 15s 是给「点一下就读」的管理接口用的，而评测要逐条真检索
+   * （指代改写 + 向量 + 可选重排），36 条用例实测几十秒到数分钟。用默认超时会在前端主动 abort，
+   * 用户看到「请求超时(15s)」，而后端其实还在跑完并落库——既误导又浪费一次真实模型调用。
+   */
   async run(topK: number) {
     requireRemote()
-    return post<KbEvalRunDetail>(`/admin/v1/ai/kb/eval/runs?topK=${topK}`)
+    return post<KbEvalRunDetail>(`/admin/v1/ai/kb/eval/runs?topK=${topK}`, undefined, EVAL_RUN_TIMEOUT)
   },
   async recent(limit = 10) {
     requireRemote()

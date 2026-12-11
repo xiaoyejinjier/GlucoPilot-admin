@@ -15,7 +15,7 @@
  *       否则会被稀释成好看的假象），风险信号。</li>
  * </ul>
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, VideoPlay } from '@element-plus/icons-vue'
 import { kbEvalApi } from '@/api'
@@ -27,6 +27,27 @@ const running = ref(false)
 const topK = ref(5)
 const detail = ref<KbEvalRunDetail | null>(null)
 const activeRunId = ref<number | null>(null)
+
+/** 已等待秒数：同步接口跑几十秒时，页面必须给出"它还在动"的证据，否则用户以为卡死。 */
+const elapsedSec = ref(0)
+let elapsedTimer: number | null = null
+
+function startElapsedTimer() {
+  elapsedSec.value = 0
+  stopElapsedTimer()
+  elapsedTimer = window.setInterval(() => {
+    elapsedSec.value += 1
+  }, 1000)
+}
+
+function stopElapsedTimer() {
+  if (elapsedTimer !== null) {
+    window.clearInterval(elapsedTimer)
+    elapsedTimer = null
+  }
+}
+
+onUnmounted(stopElapsedTimer)
 
 /** 百分比展示：null 表示这一轮没算出指标（失败或未完成），不要显示成 0。 */
 function pct(value: number | null | undefined) {
@@ -126,6 +147,7 @@ async function startRun() {
     return
   }
   running.value = true
+  startElapsedTimer()
   try {
     const result = await kbEvalApi.run(topK.value)
     ElMessage.success(
@@ -134,8 +156,15 @@ async function startRun() {
     await loadRuns()
     await openRun(result.run.id)
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '评测执行失败')
+    const message = error instanceof Error ? error.message : '评测执行失败'
+    // 同步接口被前端 abort 时后端仍在继续：这句话必须说清楚，否则用户会重复点、白花两轮模型调用
+    ElMessage.error(
+      message.includes('请求超时')
+        ? `${message}；评测可能仍在后端执行，稍后点「刷新列表」看是否有新批次`
+        : message
+    )
   } finally {
+    stopElapsedTimer()
     running.value = false
   }
 }
@@ -168,6 +197,9 @@ onMounted(() => loadRuns())
           </el-select>
           <el-button type="primary" :icon="VideoPlay" :loading="running" @click="startRun">跑一轮评测</el-button>
           <el-button :icon="Refresh" :loading="loading" @click="loadRuns(true)">刷新列表</el-button>
+          <span v-if="running" class="text-muted run-progress">
+            评测进行中… 已等待 {{ elapsedSec }}s（几十秒到数分钟；中途关页面不影响后端跑完）
+          </span>
         </div>
         <span class="toolbar-hint">共 {{ runs.length }} 轮 · 每轮次按时间倒序</span>
       </div>
@@ -301,6 +333,11 @@ onMounted(() => loadRuns())
 .toolbar-hint {
   font-size: 12px;
   color: #a2a8b3;
+}
+/* 评测进行中的秒数：与按钮同一行，不换行挤压工具栏 */
+.run-progress {
+  font-size: 12px;
+  white-space: nowrap;
 }
 .run-table :deep(.row-active) {
   background: #f2f8f4;
