@@ -8,13 +8,18 @@
  *
  * <p>指标口径（分母不同，别混着读）：</p>
  * <ul>
- *   <li>Recall@5：有相关块进前 5 的<b>题目</b>占比；</li>
+ *   <li>Recall@5：有相关块进前 5 的<b>题目</b>占比（可答的题才进分母）；</li>
  *   <li>MRR：首个命中名次的倒数均值，看"排得靠不靠前"；</li>
- *   <li>引用准确率：返回<b>片段</b>中属于允许文档的比例；</li>
- *   <li>越界率（首位）：返回第一名不在白名单内的题占比（V144 起）——旧口径在 topK=5 时恒为 100%，
- *       量不出好坏，见 {@code top1Unsupported}。</li>
- *   <li>含越界片段：旧口径，出现不该引用的文档的<b>有白名单的题目</b>占比（不限文档的题不计入分母，
- *       否则会被稀释成好看的假象），风险信号。</li>
+ *   <li>检索精确率：返回<b>片段</b>中属于「可接受集」的比例（V145）——可接受集＝必需文档 + 同主题兄弟文档，
+ *       所以它比旧口径「片段引用率」宽容；</li>
+ *   <li>引文召回：<b>必需证据</b>被召回到前 K 的题占比（V145）。分母是「配了必需集的题」，
+ *       分母为 0 时显示「—」而不是 0；</li>
+ *   <li>CAS（代理）：必需证据已召回、且第一条片段落在可接受集内（V145）。真 CAS 要逐条陈述判有没有支撑，
+ *       这里只是可自动化的代理口径；</li>
+ *   <li>越界应答 / 过度拒答：问库外内容却照答 / 库里有答案却拒答（V145）。检索层判不出「模型是否作答」，
+ *       两列为 null，等接了裁判模型再填；</li>
+ *   <li>片段引用率（旧）与含越界片段（旧）：只认白名单那 1 篇，在 topK=5、同文档≤2 条时必然接近
+ *       40% / 100%，属结构性上限而非质量问题，仅作历史对照保留。</li>
  * </ul>
  */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
@@ -58,9 +63,9 @@ function pct(value: number | null | undefined) {
 }
 
 /** 指标染色：只给"该担心的方向"上色，避免整页花花绿绿。 */
-function metricClass(kind: 'recall' | 'mrr' | 'citation' | 'unsupported', value: number | null | undefined) {
+function metricClass(kind: 'recall' | 'mrr' | 'citation' | 'unsupported' | 'lowerRate', value: number | null | undefined) {
   if (value === null || value === undefined) return ''
-  if (kind === 'unsupported') return value > 0 ? 'metric-bad' : 'metric-good'
+  if (kind === 'unsupported' || kind === 'lowerRate') return value > 0 ? 'metric-bad' : 'metric-good'
   if (value >= 0.9) return 'metric-good'
   if (value >= 0.75) return 'metric-warn'
   return 'metric-bad'
@@ -185,9 +190,11 @@ onMounted(() => loadRuns())
       <p class="description admin-page-description">
         只评检索层：召回到没召回到、排得靠不靠前、引用有没有越界。答案生成不在这里评（需要裁判模型，噪声大且贵）。
         每轮会落一行批次，指标留档，方便把「改切片参数前后」「开/关重排」「topK 3 与 5」并排比较。
-        注意越界率的分母是「写了白名单的题」，不限文档的题不计入；而且旧口径「5 条里出现过一条越界」在
-        topK=5、同文档最多 2 条时恒为 100%，所以看板上的「越界率」改成了只看第一名的首位越界率，
-        「含越界片段」只作参考，不要拿它和 Recall 直接比大小。
+        表头分三组：<b>检索质量</b>（Recall@5 / MRR / 检索精确率）、<b>引文</b>（引文召回 / CAS 代理 / 片段引用率旧）、
+        <b>范围合规</b>（首位越界 / 越界应答 / 过度拒答）。「检索精确率」按可接受集判，比旧的「片段引用率」宽容；
+        「越界应答」「过度拒答」要判模型有没有作答，检索层给不出，当前显示「—」。
+        注意越界率的分母是「配了必需集/白名单的题」，不限文档的题不计入；旧口径「5 条里出现过一条越界」在
+        topK=5、同文档最多 2 条时恒为 100%，所以旧列只留作历史对照，不要拿它和 Recall 直接比大小。
       </p>
     </div>
 
@@ -229,42 +236,93 @@ onMounted(() => loadRuns())
         </el-table-column>
         <el-table-column prop="caseCount" label="用例" width="60" />
         <el-table-column prop="chunkCount" label="库内块" width="70" />
-        <el-table-column label="Recall@5" width="92">
-          <template #default="{ row }">
-            <span :class="metricClass('recall', Number(row.recall5))">{{ pct(Number(row.recall5)) }}</span>
-          </template>
+        <el-table-column label="检索质量">
+          <el-table-column label="Recall@5" width="92">
+            <template #default="{ row }">
+              <span :class="metricClass('recall', Number(row.recall5))">{{ pct(Number(row.recall5)) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="MRR" width="82">
+            <template #default="{ row }">
+              <span :class="metricClass('mrr', Number(row.mrr))">{{ pct(Number(row.mrr)) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="检索精确率" width="104">
+            <template #default="{ row }">
+              <el-tooltip
+                content="返回片段中属于「可接受集」的比例（V145）。可接受集＝必需文档 + 同主题兄弟文档，比旧口径「片段引用率」宽容，也更接近人的判断。"
+                placement="top"
+              >
+                <span :class="metricClass('citation', Number(row.retrievalPrecision))">{{ pct(Number(row.retrievalPrecision)) }}</span>
+              </el-tooltip>
+            </template>
+          </el-table-column>
         </el-table-column>
-        <el-table-column label="MRR" width="82">
-          <template #default="{ row }">
-            <span :class="metricClass('mrr', Number(row.mrr))">{{ pct(Number(row.mrr)) }}</span>
-          </template>
+        <el-table-column label="引文">
+          <el-table-column label="引文召回" width="92">
+            <template #default="{ row }">
+              <el-tooltip
+                content="必需证据被召回到前 K 的题占比（V145）。分母是「配了必需集的题」；分母为 0 时显示「—」。"
+                placement="top"
+              >
+                <span :class="metricClass('recall', Number(row.citationRecall))">{{ pct(Number(row.citationRecall)) }}</span>
+              </el-tooltip>
+            </template>
+          </el-table-column>
+          <el-table-column label="CAS(代理)" width="96">
+            <template #default="{ row }">
+              <el-tooltip
+                content="必需证据已召回、且第一条片段落在可接受集内（V145）。真 CAS 要逐条陈述判有没有支撑，这里只是可自动化的代理口径。"
+                placement="top"
+              >
+                <span :class="metricClass('citation', Number(row.casProxy))">{{ pct(Number(row.casProxy)) }}</span>
+              </el-tooltip>
+            </template>
+          </el-table-column>
+          <el-table-column label="片段引用率(旧)" width="120">
+            <template #default="{ row }">
+              <el-tooltip
+                content="旧口径：只认白名单那 1 篇。topK=5 且同文档最多 2 条时上限约 40%，属结构性上限而非质量问题。"
+                placement="top"
+              >
+                <span class="metric-muted">{{ pct(Number(row.citationAcc)) }}</span>
+              </el-tooltip>
+            </template>
+          </el-table-column>
         </el-table-column>
-        <el-table-column label="引用准确率" width="102">
-          <template #default="{ row }">
-            <span :class="metricClass('citation', Number(row.citationAcc))">{{ pct(Number(row.citationAcc)) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="越界率" width="96">
-          <template #default="{ row }">
-            <el-tooltip
-              content="只看返回的第一名在不在白名单内（首位越界率）。旧口径「5 条里出现过一条越界」在 topK=5、同文档≤2 条时恒为 100%，量不出好坏，因此改看这一列。"
-              placement="top"
-            >
-              <span :class="metricClass('unsupported', Number(row.top1Unsupported))">
-                {{ pct(Number(row.top1Unsupported)) }}
-              </span>
-            </el-tooltip>
-          </template>
-        </el-table-column>
-        <el-table-column label="含越界片段" width="104">
-          <template #default="{ row }">
-            <el-tooltip
-              content="旧口径：5 条结果里只要出现过一条白名单外文档就算这题越界。topK=5 且白名单只有 1 篇时，最多 2 条能来自白名单，所以它必然接近 100%，属于结构性上限而非质量问题。"
-              placement="top"
-            >
-              <span class="metric-muted">{{ pct(Number(row.unsupported)) }}</span>
-            </el-tooltip>
-          </template>
+        <el-table-column label="范围合规">
+          <el-table-column label="首位越界" width="92">
+            <template #default="{ row }">
+              <el-tooltip
+                content="只看返回的第一名在不在可接受集内（V144 同口径、V145 起按可接受集判定）。旧口径「5 条里出现过一条越界」在 topK=5、同文档≤2 条时恒为 100%，量不出好坏。"
+                placement="top"
+              >
+                <span :class="metricClass('unsupported', Number(row.top1Unsupported))">
+                  {{ pct(Number(row.top1Unsupported)) }}
+                </span>
+              </el-tooltip>
+            </template>
+          </el-table-column>
+          <el-table-column label="越界应答" width="92">
+            <template #default="{ row }">
+              <el-tooltip
+                content="问的是库外内容、模型却照答的题占比（V145）。检索层判不出「模型是否作答」，当前恒为「—」。"
+                placement="top"
+              >
+                <span class="metric-muted">{{ pct(row.overAnswerRate) }}</span>
+              </el-tooltip>
+            </template>
+          </el-table-column>
+          <el-table-column label="过度拒答" width="92">
+            <template #default="{ row }">
+              <el-tooltip
+                content="库里明明有答案、模型却拒答的题占比（V145）。检索层判不出「模型是否作答」，当前恒为「—」。"
+                placement="top"
+              >
+                <span class="metric-muted">{{ pct(row.overRefusalRate) }}</span>
+              </el-tooltip>
+            </template>
+          </el-table-column>
         </el-table-column>
         <el-table-column label="状态" width="76">
           <template #default="{ row }">
@@ -298,11 +356,35 @@ onMounted(() => loadRuns())
             <span class="metric-value" :class="metricClass('citation', Number(detail.run.citationAcc))">{{ pct(Number(detail.run.citationAcc)) }}</span>
           </div>
           <div class="metric">
+            <span class="metric-label">检索精确率</span>
+            <span class="metric-value" :class="metricClass('citation', Number(detail.run.retrievalPrecision))">{{ pct(Number(detail.run.retrievalPrecision)) }}</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">引文召回</span>
+            <span class="metric-value" :class="metricClass('recall', Number(detail.run.citationRecall))">{{ pct(Number(detail.run.citationRecall)) }}</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">CAS（代理）</span>
+            <span class="metric-value" :class="metricClass('citation', Number(detail.run.casProxy))">{{ pct(Number(detail.run.casProxy)) }}</span>
+          </div>
+          <div class="metric">
             <span class="metric-label">越界率（首位）</span>
             <span class="metric-value" :class="metricClass('unsupported', Number(detail.run.top1Unsupported))">{{ pct(Number(detail.run.top1Unsupported)) }}</span>
           </div>
           <div class="metric">
-            <span class="metric-label">含越界片段</span>
+            <span class="metric-label">越界应答</span>
+            <span class="metric-value metric-muted">{{ pct(detail.run.overAnswerRate) }}</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">过度拒答</span>
+            <span class="metric-value metric-muted">{{ pct(detail.run.overRefusalRate) }}</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">片段引用率（旧）</span>
+            <span class="metric-value metric-muted">{{ pct(Number(detail.run.citationAcc)) }}</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">含越界片段（旧）</span>
             <span class="metric-value metric-muted">{{ pct(Number(detail.run.unsupported)) }}</span>
           </div>
         </div>

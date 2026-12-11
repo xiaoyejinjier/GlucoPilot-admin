@@ -1269,6 +1269,21 @@ export interface KbEvalRunRow {
    * 量不出好坏；这一列才回答"排在最前面的那条引对了吗"。</p>
    */
   top1Unsupported: number | null
+  /**
+   * 检索精确率：返回片段中属于**可接受集**的比例（V145）。
+   *
+   * <p>与 `citationAcc` 的差别只在"可接受集"：`citationAcc` 只认白名单那 1 篇，
+   * 兄弟文档（同主题的另一份说明书）一律算越界；这一列把它们算对。</p>
+   */
+  retrievalPrecision: number | null
+  /** 引文召回：**必需证据**被引到前 K 的题占比（V145）。分母是「配了必需集的题」，不是全部题。 */
+  citationRecall: number | null
+  /** CAS 代理口径：必需证据已召回、且第一条片段落在可接受集内（V145）。真 CAS 要判"每条陈述有无支撑"。 */
+  casProxy: number | null
+  /** 越界应答率：问的是库外内容、模型却照答（V145）。检索层算不出来，当前恒为 null。 */
+  overAnswerRate: number | null
+  /** 过度拒答率：库里明明有答案、模型却拒答（V145）。检索层算不出来，当前恒为 null。 */
+  overRefusalRate: number | null
   status: string
   startedAt: string | null
   finishedAt: string | null
