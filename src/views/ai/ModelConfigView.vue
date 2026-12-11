@@ -436,6 +436,7 @@ const TEST_CATEGORY_TEXT: Record<AiTestCategory, string> = {
   OK: '正常',
   AUTH: '鉴权失败',
   MODEL_NOT_FOUND: '模型不存在',
+  BAD_REQUEST: '参数被拒',
   RATE_LIMIT: '触发限流',
   TIMEOUT: '上游超时',
   NETWORK: '网络异常',

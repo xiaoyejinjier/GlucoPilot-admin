@@ -479,6 +479,7 @@ export type AiTestCategory =
   | 'OK'
   | 'AUTH'
   | 'MODEL_NOT_FOUND'
+  | 'BAD_REQUEST'
   | 'RATE_LIMIT'
   | 'TIMEOUT'
   | 'NETWORK'
