@@ -112,7 +112,7 @@ function rerankHint(row: KbEvalRunRow) {
 /**
  * 旧口径是否还需要展示。
  *
- * <p>V149 起后端不再计算 `citation_acc`（与检索精确率同公式）与 `unsupported`
+ * <p>自本轮起后端不再计算 `citation_acc`（与检索精确率同公式）与 `unsupported`
  * （可接受集只有 1 篇时恒为 100% 的恒真式），新批次这两列写 NULL。
  * 这里只在「所有批次都还没有新指标」时才把旧列渲染出来——否则同一张表里
  * 会出现两个名字不同、数字相同的指标，读表的人必然误以为是两个维度。</p>
@@ -374,7 +374,7 @@ onMounted(() => loadRuns())
           </div>
           <div v-if="isLegacyRun" class="metric">
             <span class="metric-label">引用准确率（旧）</span>
-            <span class="metric-value metric-muted" :title="'旧口径：与「检索精确率」同分子分母。V149 起新批次不再计算，这里只在历史批次出现'">{{ pct(Number(detail.run.citationAcc)) }}</span>
+            <span class="metric-value metric-muted" :title="'旧口径：与「检索精确率」同分子分母。新批次不再计算，这里只在历史批次出现'">{{ pct(Number(detail.run.citationAcc)) }}</span>
           </div>
           <div class="metric">
             <span class="metric-label">检索精确率</span>
