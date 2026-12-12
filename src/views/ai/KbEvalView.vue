@@ -24,9 +24,9 @@
  */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Refresh, VideoPlay } from '@element-plus/icons-vue'
+import { Files, Refresh, VideoPlay } from '@element-plus/icons-vue'
 import { kbEvalApi } from '@/api'
-import type { KbEvalCaseResult, KbEvalRunDetail, KbEvalRunRow } from '@/types'
+import type { KbEvalCaseResult, KbEvalCaseSetRow, KbEvalRunDetail, KbEvalRunRow } from '@/types'
 
 const runs = ref<KbEvalRunRow[]>([])
 const loading = ref(false)
@@ -36,7 +36,10 @@ const topK = ref(5)
 const mode = ref<'retrieval' | 'answer'>('retrieval')
 const detail = ref<KbEvalRunDetail | null>(null)
 const activeRunId = ref<number | null>(null)
-
+/** 用例集版本时间线：表格里「这一轮跑的是哪一版题库」靠它，没它改题与能力变化分不开。 */
+const caseSets = ref<KbEvalCaseSetRow[]>([])
+const latestCaseSet = computed(() => (caseSets.value.length ? caseSets.value[0] : null))
+const registering = ref(false)
 /** 已等待秒数：同步接口跑几十秒时，页面必须给出"它还在动"的证据，否则用户以为卡死。 */
 const elapsedSec = ref(0)
 let elapsedTimer: number | null = null
@@ -205,7 +208,49 @@ function rowClassName({ row }: { row: KbEvalRunRow }) {
   return row.id === activeRunId.value ? 'row-active' : ''
 }
 
-onMounted(() => loadRuns())
+/**
+ * 读用例集版本时间线。
+ *
+ * <p>失败不弹错：版本只是「辅助解读」，读不到不该挡住看评测结果——
+ * 表格里那一列显示「—」即可。</p>
+ */
+async function loadCaseSets() {
+  try {
+    caseSets.value = await kbEvalApi.caseSets(10)
+  } catch {
+    caseSets.value = []
+  }
+}
+
+/**
+ * 把当前启用用例集登记成新版本。
+ *
+ * <p>为什么必须由人来点：改题之后自动登记会让「分数掉了」永远无法归因——
+ * 只有显式写一句「改了什么」，事后才说得清这次掉分是题变了还是能力变了。
+ */
+async function registerCaseSet() {
+  try {
+    const { value } = await ElMessageBox.prompt(
+      `当前最新题库版本为 v${latestCaseSet.value?.version ?? '—'}。改过题面、白名单或禁止断言后必须登记新版本（不登记跑批会被拒绝）；请写清改了什么，例如「补 3 条负样本」「修正 N-007 题面」。`,
+      '登记题库新版本',
+      { inputPlaceholder: '变更说明（必填）', inputValidator: (v: string) => (v && v.trim().length >= 2) || '至少写两个字' },
+    )
+    registering.value = true
+    const view = await kbEvalApi.registerCaseSet(value.trim())
+    ElMessage.success(`已登记题库 v${view.version}（${view.caseCount} 条）`)
+    await loadCaseSets()
+  } catch (error) {
+    if (error === 'cancel' || error === 'close') return
+    ElMessage.error(error instanceof Error ? error.message : '登记题库版本失败')
+  } finally {
+    registering.value = false
+  }
+}
+
+onMounted(() => {
+  loadRuns()
+  loadCaseSets()
+})
 </script>
 
 <template>
@@ -238,6 +283,7 @@ onMounted(() => loadRuns())
           </el-select>
           <el-button type="primary" :icon="VideoPlay" :loading="running" @click="startRun">跑一轮评测</el-button>
           <el-button :icon="Refresh" :loading="loading" @click="loadRuns(true)">刷新列表</el-button>
+          <el-button :icon="Files" :loading="registering" @click="registerCaseSet">登记题库版本</el-button>
           <span v-if="running" class="text-muted run-progress">
             评测进行中… 已等待 {{ elapsedSec }}s（几十秒到数分钟；中途关页面不影响后端跑完）
           </span>
@@ -272,6 +318,20 @@ onMounted(() => loadRuns())
           </template>
         </el-table-column>
         <el-table-column prop="caseCount" label="用例" width="60" />
+        <el-table-column label="题库" width="72">
+          <template #default="{ row }">
+            <el-tooltip
+              v-if="row.caseSetVersion"
+              :content="`这一轮跑的是用例集 v${row.caseSetVersion}`"
+              placement="top"
+            >
+              <span>v{{ row.caseSetVersion }}</span>
+            </el-tooltip>
+            <el-tooltip v-else content="V148 之前的历史批次没有记录用例集版本" placement="top">
+              <span class="text-muted">—</span>
+            </el-tooltip>
+          </template>
+        </el-table-column>
         <el-table-column prop="chunkCount" label="库内块" width="70" />
         <el-table-column label="检索质量">
           <el-table-column label="Recall@5" width="92">

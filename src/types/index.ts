@@ -1253,6 +1253,13 @@ export interface KbEvalRunRow {
   /** 送进重排提示词的候选条数；关重排时为 null。 */
   rerankCandidates: number | null
   caseCount: number
+  /**
+   * 这一轮跑的是哪一版用例集（V148）。
+   *
+   * <p>没有这一列时，「分数掉了」到底是题库改了还是检索能力退化，只能靠人回忆；
+   * 老批次（V148 之前）没有记录，为 null。</p>
+   */
+  caseSetVersion: number | null
   chunkCount: number
   /** 前 5 名命中率，0~1。 */
   recall5: number | null
@@ -1315,6 +1322,22 @@ export interface KbEvalCaseResult {
 export interface KbEvalRunDetail {
   run: KbEvalRunRow
   results: KbEvalCaseResult[]
+}
+
+/**
+ * 用例集版本行（V148）。
+ *
+ * <p>版本号是「人给题库打的快照」，不是时间戳：同一个版本内部改动会让评测失去可比性，
+ * 所以后端跑批前会比指纹，不一致就拒绝，逼着人显式登记并写清改了什么。</p>
+ */
+export interface KbEvalCaseSetRow {
+  version: number
+  /** 当时全部启用用例的指纹（SHA-256），用来判「题变了没有」。 */
+  contentHash: string
+  caseCount: number
+  /** 登记时的变更说明；后端兜底为「未填写变更说明」。 */
+  note: string | null
+  createdAt: string
 }
 
 /** 块级编辑的一条操作。 */

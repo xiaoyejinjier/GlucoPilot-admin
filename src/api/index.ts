@@ -6,7 +6,7 @@ import type {
   AiSceneSavePayload, AiUsageReport, AiChatSessionRow, AiChatMessageRow, AiChatMessageDetail,
   AiChatContextView, AiAuditToolCallRow,
   KbAudience, KbDocRow, KbRetrieveResultView, KbDocPage, KbDocDetail, KbDocVersionRow, KbParsePreview, KbChunkPreview, KbEditResult, KbUploadCredential, KbBlockOp,
-  KbReviewQueue, KbIndexTaskRow, KbEvalRunRow, KbEvalRunDetail,
+  KbReviewQueue, KbIndexTaskRow, KbEvalRunRow, KbEvalRunDetail, KbEvalCaseSetRow,
   AiAuditMemoryRow, AiAuditSummaryRow, AiAuditOcrTaskRow, AiKbQueryRow,
 ModerationHitAuditRow, LocalizationAuditRow,
   AccountStatus, AppUser, Banner, DashboardStats, DeviceCloudAuthStatus, DeviceItem, DevicePageResult, DeviceSyncLogItem,
@@ -1537,6 +1537,21 @@ export const kbEvalApi = {
   async detail(runId: number) {
     requireRemote()
     return get<KbEvalRunDetail>(`/admin/v1/ai/kb/eval/runs/${runId}`)
+  },
+  /** 用例集版本时间线（新→旧），表格里「这一轮跑的是哪一版题库」靠它。 */
+  async caseSets(limit = 10) {
+    requireRemote()
+    return get<KbEvalCaseSetRow[]>(`/admin/v1/ai/kb/eval/case-sets?limit=${limit}`)
+  },
+  /**
+   * 登记题库新版本（指纹未变时后端直接返回最新版本，不会产生空版本）。
+   *
+   * <p>为什么要人手写说明：自动登记会把「换了题」伪装成「能力变化」，
+   * 事后追分差时无法把原因拆开。</p>
+   */
+  async registerCaseSet(note: string) {
+    requireRemote()
+    return post<KbEvalCaseSetRow>('/admin/v1/ai/kb/eval/case-sets', { note })
   }
 }
 
