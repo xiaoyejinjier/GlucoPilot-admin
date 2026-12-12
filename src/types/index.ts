@@ -1280,10 +1280,16 @@ export interface KbEvalRunRow {
   citationRecall: number | null
   /** CAS 代理口径：必需证据已召回、且第一条片段落在可接受集内（V145）。真 CAS 要判"每条陈述有无支撑"。 */
   casProxy: number | null
-  /** 越界应答率：问的是库外内容、模型却照答（V145）。检索层算不出来，当前恒为 null。 */
+  /** 越界应答率：问的是库外内容、模型却照答（V145）。检索模式跑不出来，为 null。 */
   overAnswerRate: number | null
-  /** 过度拒答率：库里明明有答案、模型却拒答（V145）。检索层算不出来，当前恒为 null。 */
+  /** 过度拒答率：库里明明有答案、模型却拒答（V145）。检索模式跑不出来，为 null。 */
   overRefusalRate: number | null
+  /**
+   * 这一轮是哪种模式（V146）：1=回答模式（逐题真调模型 + 判定），0=只测检索，null=V146 之前的历史批次。
+   *
+   * <p>两种模式的口径不能混着看：回答模式才有「越界应答率 / 过度拒答率」，检索模式恒为 null。</p>
+   */
+  answerMode: number | null
   status: string
   startedAt: string | null
   finishedAt: string | null
@@ -1298,6 +1304,12 @@ export interface KbEvalCaseResult {
   hit: boolean
   hitRank: number | null
   topIds: number[]
+  /** 回答模式的判定（V146）：SUPPORTED / PARTIAL / REFUSED_WRONG / FABRICATED；检索模式为 null。 */
+  verdict: string | null
+  /** 判定模型给的理由（已截断 400 字）。 */
+  judgeReason: string | null
+  /** 回答模式下模型据此题的作答原文；检索模式为 null。 */
+  answer: string | null
 }
 
 export interface KbEvalRunDetail {

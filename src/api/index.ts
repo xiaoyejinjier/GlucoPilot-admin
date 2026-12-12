@@ -1521,9 +1521,13 @@ export const kbEvalApi = {
    * （指代改写 + 向量 + 可选重排），36 条用例实测几十秒到数分钟。用默认超时会在前端主动 abort，
    * 用户看到「请求超时(15s)」，而后端其实还在跑完并落库——既误导又浪费一次真实模型调用。
    */
-  async run(topK: number) {
+  async run(topK: number, mode: 'retrieval' | 'answer' = 'retrieval') {
     requireRemote()
-    return post<KbEvalRunDetail>(`/admin/v1/ai/kb/eval/runs?topK=${topK}`, undefined, EVAL_RUN_TIMEOUT)
+    return post<KbEvalRunDetail>(
+      `/admin/v1/ai/kb/eval/runs?topK=${topK}&mode=${mode}`,
+      undefined,
+      EVAL_RUN_TIMEOUT
+    )
   },
   async recent(limit = 10) {
     requireRemote()

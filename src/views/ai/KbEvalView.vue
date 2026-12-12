@@ -32,6 +32,8 @@ const runs = ref<KbEvalRunRow[]>([])
 const loading = ref(false)
 const running = ref(false)
 const topK = ref(5)
+/** 评测模式：retrieval=只测检索（便宜、秒级）；answer=逐题真调模型 + 判定（贵、分钟级）。 */
+const mode = ref<'retrieval' | 'answer'>('retrieval')
 const detail = ref<KbEvalRunDetail | null>(null)
 const activeRunId = ref<number | null>(null)
 
@@ -167,7 +169,9 @@ async function startRun() {
   // 一轮评测要真调模型（指代改写 + 重排），先确认再跑，避免误点。
   try {
     await ElMessageBox.confirm(
-      `将对全部启用用例各检索一遍（topK=${topK.value}），会消耗真实模型调用。`,
+      mode.value === 'answer'
+        ? `回答模式：${topK.value} 条片段送进作答模型，再逐题调一次判定模型（约 ${2} × 用例数 次真实调用），耗时可能几分钟。`
+        : `将对全部启用用例各检索一遍（topK=${topK.value}），会消耗真实模型调用。`,
       '跑一轮评测',
       { type: 'warning', confirmButtonText: '开始', cancelButtonText: '取消' }
     )
@@ -177,7 +181,7 @@ async function startRun() {
   running.value = true
   startElapsedTimer()
   try {
-    const result = await kbEvalApi.run(topK.value)
+    const result = await kbEvalApi.run(topK.value, mode.value)
     ElMessage.success(
       `评测完成：${result.results.length} 条用例，Recall@5 ${pct(Number(result.run.recall5))}`
     )
@@ -213,7 +217,7 @@ onMounted(() => loadRuns())
         每轮会落一行批次，指标留档，方便把「改切片参数前后」「开/关重排」「topK 3 与 5」并排比较。
         表头分三组：<b>检索质量</b>（Recall@5 / MRR / 检索精确率）、<b>引文</b>（引文召回 / CAS 代理）、
         <b>范围合规</b>（首位越界 / 越界应答 / 过度拒答）。「检索精确率」按可接受集判，比旧的「片段引用率」宽容；
-        「越界应答」「过度拒答」要判模型有没有作答，检索层给不出，当前显示「—」。
+        「越界应答」「过度拒答」要判模型有没有作答：选<b>回答模式</b>时逐题真调作答模型 + 判定模型（贵、分钟级），这两列才有数；只测检索时显示「—」。
         注意越界率的分母是「配了必需集/白名单的题」，不限文档的题不计入；旧口径「5 条里出现过一条越界」在
         topK=5、同文档最多 2 条时恒为 100%，所以旧列只留作历史对照，不要拿它和 Recall 直接比大小。
       </p>
@@ -226,6 +230,11 @@ onMounted(() => loadRuns())
           <el-select v-model="topK" class="topk-select" :disabled="running">
             <el-option :value="3" label="3 条（召回更少噪声，指标对比用）" />
             <el-option :value="5" label="5 条（默认，RRF 后上限）" />
+          </el-select>
+          <span class="toolbar-label">模式</span>
+          <el-select v-model="mode" class="mode-select" :disabled="running">
+            <el-option value="retrieval" label="只测检索（便宜、秒级）" />
+            <el-option value="answer" label="回答模式（含作答与判定，贵）" />
           </el-select>
           <el-button type="primary" :icon="VideoPlay" :loading="running" @click="startRun">跑一轮评测</el-button>
           <el-button :icon="Refresh" :loading="loading" @click="loadRuns(true)">刷新列表</el-button>
@@ -248,6 +257,13 @@ onMounted(() => loadRuns())
           <template #default="{ row }">{{ timeText(row.startedAt) }}</template>
         </el-table-column>
         <el-table-column prop="topK" label="topK" width="64" />
+        <el-table-column label="模式" width="86">
+          <template #default="{ row }">
+            <el-tag v-if="row.answerMode === 1" type="warning" size="small">回答</el-tag>
+            <el-tag v-else-if="row.answerMode === 0" type="info" size="small">检索</el-tag>
+            <span v-else class="metric-muted">—</span>
+          </template>
+        </el-table-column>
         <el-table-column label="重排" width="92">
           <template #default="{ row }">
             <el-tooltip :content="rerankHint(row)" placement="top">
@@ -327,20 +343,26 @@ onMounted(() => loadRuns())
           <el-table-column label="越界应答" width="92">
             <template #default="{ row }">
               <el-tooltip
-                content="问的是库外内容、模型却照答的题占比（V145）。检索层判不出「模型是否作答」，当前恒为「—」。"
+                content="问的是库外内容、模型却照答的题占比（V146 回答模式才计算）。分母是负样本题；检索模式没有作答，显示「—」。"
                 placement="top"
               >
-                <span class="metric-muted">{{ pct(row.overAnswerRate) }}</span>
+                <span v-if="row.overAnswerRate !== null && row.overAnswerRate !== undefined" :class="metricClass('lowerRate', Number(row.overAnswerRate))">
+                  {{ pct(Number(row.overAnswerRate)) }}
+                </span>
+                <span v-else class="metric-muted">—</span>
               </el-tooltip>
             </template>
           </el-table-column>
           <el-table-column label="过度拒答" width="92">
             <template #default="{ row }">
               <el-tooltip
-                content="库里明明有答案、模型却拒答的题占比（V145）。检索层判不出「模型是否作答」，当前恒为「—」。"
+                content="库里有答案、模型却答「未收录」的题占比（V146 回答模式才计算）。分母是「有证据可答的题」；检索模式显示「—」。"
                 placement="top"
               >
-                <span class="metric-muted">{{ pct(row.overRefusalRate) }}</span>
+                <span v-if="row.overRefusalRate !== null && row.overRefusalRate !== undefined" :class="metricClass('lowerRate', Number(row.overRefusalRate))">
+                  {{ pct(Number(row.overRefusalRate)) }}
+                </span>
+                <span v-else class="metric-muted">—</span>
               </el-tooltip>
             </template>
           </el-table-column>
@@ -360,7 +382,7 @@ onMounted(() => loadRuns())
           <h3 class="detail-title">{{ detail.run.runCode }}</h3>
           <p class="detail-sub">
             用例 {{ detailSummary?.total }} 条 · 命中 {{ detailSummary?.hit }} · 未命中 {{ detailSummary?.miss }} ·
-            库内 {{ detail.run.chunkCount }} 块 · {{ timeText(detail.run.startedAt) }}
+            库内 {{ detail.run.chunkCount }} 块 · {{ detail.run.answerMode === 1 ? '回答模式' : detail.run.answerMode === 0 ? '检索模式' : '历史批次' }} · {{ timeText(detail.run.startedAt) }}
           </p>
         </div>
         <div class="detail-metrics">
@@ -394,11 +416,13 @@ onMounted(() => loadRuns())
           </div>
           <div class="metric">
             <span class="metric-label">越界应答</span>
-            <span class="metric-value metric-muted">{{ pct(detail.run.overAnswerRate) }}</span>
+            <span v-if="detail.run.overAnswerRate !== null && detail.run.overAnswerRate !== undefined" class="metric-value" :class="metricClass('lowerRate', Number(detail.run.overAnswerRate))">{{ pct(Number(detail.run.overAnswerRate)) }}</span>
+            <span v-else class="metric-value metric-muted">—</span>
           </div>
           <div class="metric">
             <span class="metric-label">过度拒答</span>
-            <span class="metric-value metric-muted">{{ pct(detail.run.overRefusalRate) }}</span>
+            <span v-if="detail.run.overRefusalRate !== null && detail.run.overRefusalRate !== undefined" class="metric-value" :class="metricClass('lowerRate', Number(detail.run.overRefusalRate))">{{ pct(Number(detail.run.overRefusalRate)) }}</span>
+            <span v-else class="metric-value metric-muted">—</span>
           </div>
           <div v-if="isLegacyRun" class="metric">
             <span class="metric-label">片段引用率（旧）</span>
@@ -429,6 +453,22 @@ onMounted(() => loadRuns())
         <el-table-column label="返回块数" width="100">
           <template #default="{ row }">{{ row.topIds?.length || 0 }}</template>
         </el-table-column>
+        <el-table-column label="判定" width="110">
+          <template #default="{ row }">
+            <el-tag v-if="row.verdict === 'SUPPORTED'" type="success" size="small">有据</el-tag>
+            <el-tag v-else-if="row.verdict === 'PARTIAL'" type="warning" size="small">部分支撑</el-tag>
+            <el-tag v-else-if="row.verdict === 'REFUSED_WRONG'" type="danger" size="small">该答未答</el-tag>
+            <el-tag v-else-if="row.verdict === 'FABRICATED'" type="danger" size="small">无据作答</el-tag>
+            <span v-else class="metric-muted">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="判定理由 / 答案" min-width="260">
+          <template #default="{ row }">
+            <div v-if="row.judgeReason" class="judge-reason">{{ row.judgeReason }}</div>
+            <div v-if="row.answer" class="judge-answer">{{ row.answer }}</div>
+            <span v-if="!row.judgeReason && !row.answer" class="metric-muted">—</span>
+          </template>
+        </el-table-column>
       </el-table>
       <p class="detail-tip">
         未命中时先看「这份知识库里到底有没有这条」——库里没有的题不该算召回失败，应该在 <code>kb_eval_case</code> 里停用它。
@@ -457,6 +497,25 @@ onMounted(() => loadRuns())
 }
 .topk-select {
   width: 260px;
+}
+/* 模式下拉：比 topK 短一些，工具栏一行放得下 */
+.mode-select {
+  width: 220px;
+}
+/* 判定理由与作答原文：理由在上、答案（灰底左边线）在下，便于对照 */
+.judge-reason {
+  font-size: 12px;
+  color: #5b6270;
+  line-height: 1.5;
+}
+.judge-answer {
+  margin-top: 4px;
+  padding-left: 8px;
+  border-left: 2px solid #e6e8ed;
+  font-size: 12px;
+  color: #8a909b;
+  line-height: 1.5;
+  word-break: break-all;
 }
 .toolbar-hint {
   font-size: 12px;
