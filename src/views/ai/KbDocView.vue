@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { DocumentCopy } from '@element-plus/icons-vue'
 import { kbDocApi } from '@/api'
 import { putFileWithProgress } from '@/api/cms-media'
 import type { UploadError } from '@/api/cms-media'
@@ -63,12 +64,20 @@ const query = reactive({ category: '', riskLevel: '', reviewState: '', audience:
 const drawerOpen = ref(false)
 const detail = ref<{ doc: KbDocRow; remark: string | null; versions: KbDocVersionRow[] } | null>(null)
 const activeVersion = ref<number | null>(null)
-const workTab = ref<'parse' | 'chunk'>('parse')
+const workTab = ref<'full' | 'parse' | 'chunk' | 'index'>('full')
 
 const preview = ref<KbParsePreview | null>(null)
 const previewLoading = ref(false)
 const chunks = ref<KbChunkPreview | null>(null)
 const chunkLoading = ref(false)
+
+// 「全文」页签：管理端打开一篇文档，先看到的是这篇内容本身，而不是一张块表。
+// 后端单次预览上限 200 块（PREVIEW_MAX_LIMIT），长文要按 offset 翻页拼全。
+const FULL_PAGE_SIZE = 200
+const FULL_MAX_PAGES = 10
+const fullBlocks = ref<KbBlockView[]>([])
+const fullLoading = ref(false)
+const fullComplete = ref(true)
 
 const uploading = ref(false)
 
@@ -136,7 +145,7 @@ async function reloadDetail(docId = detail.value?.doc.id) {
     if (!versions.some((item) => item.docVersion === activeVersion.value)) {
       activeVersion.value = versions.length ? versions[0].docVersion : null
     }
-    await loadPreview()
+    await Promise.all([loadPreview(), loadFullText()])
   } catch (error) {
     ElMessage.error(`读取详情失败：${(error as Error).message}`)
   }
@@ -160,6 +169,81 @@ async function loadPreview() {
     }
   } finally {
     previewLoading.value = false
+  }
+}
+
+/**
+ * 拉「全文」页签的数据。
+ *
+ * <p>为什么翻页：`PREVIEW_MAX_LIMIT=200`，一份 300 块的说明书只取第一页就会"少一半"，
+ * 而这恰恰是用户反馈「想看见完整正文」时最容易被忽略的情况。这里按 offset 一直取到 total，
+ * 上限 10 页（2000 块）——再长的文档说明本身已经不适合一次性渲染，页面会提示"只显示前 N 块"。</p>
+ */
+async function loadFullText() {
+  const docId = detail.value?.doc.id
+  if (!docId || !activeVersion.value) {
+    fullBlocks.value = []
+    fullComplete.value = true
+    return
+  }
+  fullLoading.value = true
+  try {
+    const collected: KbBlockView[] = []
+    let total = 0
+    for (let page = 0; page < FULL_MAX_PAGES; page++) {
+      const chunk = await kbDocApi.preview(docId, activeVersion.value, {
+        offset: collected.length,
+        limit: FULL_PAGE_SIZE
+      })
+      total = chunk.total
+      collected.push(...chunk.blocks)
+      if (!chunk.hasMore || collected.length >= total || !chunk.blocks.length) break
+    }
+    fullBlocks.value = collected
+    fullComplete.value = collected.length >= total
+  } catch (error) {
+    fullBlocks.value = []
+    fullComplete.value = true
+    // 未解析的版本没有块序列，这不是错误
+    if ((error as Error).message && !String((error as Error).message).includes('未解析')) {
+      ElMessage.warning(`完整正文加载失败：${(error as Error).message}`)
+    }
+  } finally {
+    fullLoading.value = false
+  }
+}
+
+/** 切换版本：解析预览、切片、全文三个视图都要跟着换，否则会出现"正文是 v1、切块是 v2"。 */
+async function onVersionChange() {
+  await Promise.all([loadPreview(), loadFullText()])
+  if (workTab.value === 'chunk') await loadChunks()
+  if (workTab.value === 'index') await loadIndexTasks()
+}
+
+/** 「全文」页签用：把块拼成可读的连续文本（复制出去贴到审阅意见里也不丢结构）。 */
+const fullText = computed(() =>
+  fullBlocks.value
+    .map((b) => {
+      if (b.type === 'PAGE_BREAK') return ''
+      if (b.type === 'IMAGE_REF') return `[图片] ${b.text}`
+      return b.text
+    })
+    .filter((s) => s && s.trim())
+    .join('\n\n')
+)
+
+/** 全文字数：用块自带的 charCount 求和，避免把表格补白也算进去。 */
+const fullChars = computed(() => fullBlocks.value.reduce((sum, b) => sum + (b.charCount || 0), 0))
+
+async function copyFullText() {
+  const text = fullText.value
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success('全文已复制')
+  } catch {
+    // 非安全上下文（http + 非 localhost）没有剪贴板权限，退化成让用户自己选中
+    ElMessage.warning('当前环境不允许写剪贴板，请手动选中正文复制')
   }
 }
 
@@ -193,6 +277,7 @@ async function loadChunks() {
 }
 
 function onTabChange(name: string | number) {
+  if (name === 'full' && !fullBlocks.value.length) loadFullText()
   if (name === 'chunk') loadChunks()
   if (name === 'index') loadIndexTasks()
 }
@@ -711,7 +796,7 @@ onMounted(async () => {
         </div>
 
         <div class="version-bar">
-          <el-select v-model="activeVersion" placeholder="选择版本" style="width: 220px" @change="loadPreview">
+          <el-select v-model="activeVersion" placeholder="选择版本" style="width: 220px" @change="onVersionChange">
             <el-option
               v-for="item in detail.versions"
               :key="item.docVersion"
@@ -762,6 +847,43 @@ onMounted(async () => {
         />
 
         <el-tabs v-model="workTab" class="work-tabs" @tab-change="onTabChange">
+          <!-- 默认页签是「全文」：打开一篇文档，第一眼要能读这篇内容本身。
+               块表（解析预览）用来定位"第几块、什么类型"，切片用来判断检索单元切得好不好，
+               所以它们排在后面。2026-12-13 用户反馈「打开文档看不见完整正文」。 -->
+          <el-tab-pane name="full" label="全文">
+            <div class="doc-toolbar">
+              <el-button size="small" :icon="DocumentCopy" :disabled="!fullBlocks.length" @click="copyFullText">
+                复制全文
+              </el-button>
+              <span class="text-muted">
+                {{ fullBlocks.length }} 块 · {{ fullChars }} 字
+                <template v-if="preview?.stats?.headings"> · {{ preview.stats.headings }} 个标题</template>
+              </span>
+              <span v-if="fullLoading" class="text-muted">正在加载…</span>
+              <span v-if="!preview && !fullLoading" class="text-muted">这个版本还没有解析结果</span>
+            </div>
+            <div v-loading="fullLoading" class="doc-body">
+              <template v-for="block in fullBlocks" :key="block.index">
+                <h3 v-if="block.type === 'HEADING' && block.level === 1" class="doc-h1">{{ block.text }}</h3>
+                <h4 v-else-if="block.type === 'HEADING' && block.level === 2" class="doc-h2">{{ block.text }}</h4>
+                <h5 v-else-if="block.type === 'HEADING'" class="doc-h3">{{ block.text }}</h5>
+                <pre v-else-if="block.type === 'TABLE'" class="doc-pre">{{ block.text }}</pre>
+                <pre v-else-if="block.type === 'CODE'" class="doc-pre doc-code">{{ block.text }}</pre>
+                <div v-else-if="block.type === 'IMAGE_REF'" class="doc-image">
+                  图片{{ block.pageNum ? `（第 ${block.pageNum} 页）` : '' }}：{{ block.text }}
+                </div>
+                <div v-else-if="block.type === 'PAGE_BREAK'" class="doc-page">
+                  —— 第 {{ block.pageNum ?? '-' }} 页 ——
+                </div>
+                <p v-else class="doc-p">{{ block.text }}</p>
+              </template>
+              <el-empty v-if="!fullLoading && !fullBlocks.length" description="这个版本没有解析产物——先上传原文或点「重新解析」" />
+            </div>
+            <p v-if="!fullComplete" class="doc-truncated">
+              这篇太长，只显示前 {{ fullBlocks.length }} 块——用「解析预览」按块翻看，或先把文档拆小一些。
+            </p>
+          </el-tab-pane>
+
           <el-tab-pane name="parse" label="解析预览">
             <div v-if="preview" class="parse-head">
               <span>修订号 <b>{{ preview.revision }}</b></span>
@@ -1114,5 +1236,76 @@ onMounted(async () => {
   font-size: 13px;
   line-height: 1.7;
   color: #333;
+}
+
+/* ---- 「全文」页签：把块按类型排成一份可读的文档（与审阅抽屉同一套排版） ---- */
+.doc-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  margin-bottom: 4px;
+}
+.doc-body {
+  max-height: calc(100vh - 320px);
+  overflow-y: auto;
+  padding: 4px 8px 12px 0;
+  border-top: 1px solid var(--kt-border, #ebeef5);
+  min-height: 120px;
+}
+.doc-h1 {
+  font-size: 19px;
+  margin: 18px 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--kt-border, #ebeef5);
+}
+.doc-h2 {
+  font-size: 16px;
+  margin: 16px 0 6px;
+}
+.doc-h3 {
+  font-size: 14px;
+  margin: 14px 0 6px;
+  color: #333;
+}
+.doc-p {
+  margin: 8px 0;
+  font-size: 13.5px;
+  line-height: 1.85;
+  color: #333;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.doc-pre {
+  margin: 10px 0;
+  padding: 10px 12px;
+  background: #f7f8fa;
+  border-radius: 4px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #333;
+}
+.doc-code {
+  background: #f4f6f9;
+}
+.doc-image {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--kt-border, #ebeef5);
+  font-size: 12.5px;
+  color: var(--kt-muted);
+}
+.doc-page {
+  margin: 14px 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--kt-muted);
+}
+.doc-truncated {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #e6a23c;
 }
 </style>
