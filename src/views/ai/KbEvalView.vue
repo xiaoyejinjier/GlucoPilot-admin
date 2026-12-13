@@ -24,9 +24,9 @@
  */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Files, Refresh, VideoPlay } from '@element-plus/icons-vue'
+import { Files, Grid, Refresh, VideoPlay } from '@element-plus/icons-vue'
 import { kbEvalApi } from '@/api'
-import type { KbEvalCaseResult, KbEvalCaseSetRow, KbEvalRunDetail, KbEvalRunRow } from '@/types'
+import type { KbEvalCaseResult, KbEvalCaseSetRow, KbEvalChunkSheet, KbEvalCoverage, KbEvalLabelProgress, KbEvalRunDetail, KbEvalRunRow } from '@/types'
 
 const runs = ref<KbEvalRunRow[]>([])
 const loading = ref(false)
@@ -43,6 +43,24 @@ const registering = ref(false)
 /** 已等待秒数：同步接口跑几十秒时，页面必须给出"它还在动"的证据，否则用户以为卡死。 */
 const elapsedSec = ref(0)
 let elapsedTimer: number | null = null
+
+/** 块级标注进度（V151）：标注题数决定块级指标有没有统计意义。 */
+const labelProgress = ref<KbEvalLabelProgress | null>(null)
+
+/** 覆盖矩阵（V153）：回答「这份题库值不值得信」，与「这一轮跑得多好」无关。 */
+const coverage = ref<KbEvalCoverage | null>(null)
+
+const coverageLoading = ref(false)
+
+/** 库内块数汇总：覆盖矩阵按受众/类别分行，页头只要一个总数。 */
+const corpusChunks = computed(() => coverage.value?.corpus.reduce((sum, item) => sum + item.chunks, 0) ?? 0)
+/** 标注工作台：一次只开一道题。 */
+const sheetOpen = ref(false)
+const sheetLoading = ref(false)
+const savingLabels = ref(false)
+const sheet = ref<KbEvalChunkSheet | null>(null)
+/** 草稿：chunkId → 档位（2/1）与备注；没有 key 表示"不标"。 */
+const sheetDraft = ref<Record<string, { grade: number; note: string }>>({})
 
 function startElapsedTimer() {
   elapsedSec.value = 0
@@ -209,6 +227,99 @@ function rowClassName({ row }: { row: KbEvalRunRow }) {
 }
 
 /**
+ * 读块级标注进度。
+ *
+ * <p>失败不弹错：进度只是"块级指标可信度"的辅助信息，读不到不该挡住看评测结果。</p>
+ */
+async function loadLabelProgress() {
+  try {
+    labelProgress.value = await kbEvalApi.labelProgress()
+  } catch {
+    labelProgress.value = null
+  }
+}
+
+/**
+ * 打开某道题的标注工作台。
+ *
+ * <p>候选块由后端给出：可接受文档的全部块 + 本轮实际召回的块。前端只负责把
+ * "当前标注"还原成草稿，避免保存时把别人的标注当成自己的默认值覆盖掉。</p>
+ */
+async function openSheet(caseCode: string) {
+  if (!caseCode) {
+    ElMessage.warning('这道题没有用例编码，无法标注')
+    return
+  }
+  sheetOpen.value = true
+  sheetLoading.value = true
+  sheet.value = null
+  sheetDraft.value = {}
+  try {
+    const data = await kbEvalApi.caseChunks(caseCode)
+    sheet.value = data
+    const draft: Record<string, { grade: number; note: string }> = {}
+    for (const candidate of data.candidates || []) {
+      if (candidate.grade === 2 || candidate.grade === 1) {
+        draft[candidate.chunkId] = { grade: candidate.grade, note: candidate.note || '' }
+      }
+    }
+    sheetDraft.value = draft
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '读取候选块失败')
+    sheetOpen.value = false
+  } finally {
+    sheetLoading.value = false
+  }
+}
+
+/** 设档位；再点一次同一档位表示"取消标注"（等价于不标）。 */
+function setGrade(chunkId: string, grade: number) {
+  const current = sheetDraft.value[chunkId]
+  if (current && current.grade === grade) {
+    const next = { ...sheetDraft.value }
+    delete next[chunkId]
+    sheetDraft.value = next
+    return
+  }
+  sheetDraft.value = { ...sheetDraft.value, [chunkId]: { grade, note: current?.note || '' } }
+}
+
+function setNote(chunkId: string, note: string) {
+  const current = sheetDraft.value[chunkId]
+  if (!current) return
+  sheetDraft.value = { ...sheetDraft.value, [chunkId]: { grade: current.grade, note } }
+}
+
+/** 保存：整题替换。保存后刷新进度与明细，让"标注→指标"的因果当场可见。 */
+async function saveSheet() {
+  if (!sheet.value) return
+  const labels = Object.entries(sheetDraft.value).map(([chunkId, value]) => ({
+    chunkId,
+    grade: value.grade,
+    note: value.note || null,
+  }))
+  savingLabels.value = true
+  try {
+    await kbEvalApi.saveCaseChunks(sheet.value.caseCode, labels)
+    ElMessage.success(labels.length ? `已保存 ${labels.length} 条标注` : '已清空这道题的标注')
+    sheetOpen.value = false
+    await loadLabelProgress()
+    if (activeRunId.value) await openRun(activeRunId.value)
+    await loadRuns(true)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '保存标注失败')
+  } finally {
+    savingLabels.value = false
+  }
+}
+
+function gradeText(grade: number | null) {
+  if (grade === 2) return '必需'
+  if (grade === 1) return '可替代'
+  return '未标注'
+}
+
+/**
  * 读用例集版本时间线。
  *
  * <p>失败不弹错：版本只是「辅助解读」，读不到不该挡住看评测结果——
@@ -247,9 +358,50 @@ async function registerCaseSet() {
   }
 }
 
+/**
+ * 读覆盖矩阵。
+ *
+ * <p>与跑评测分开的按钮：它只查库、不调模型，随时可以点；而「指标能不能信」
+ * 这件事应该在跑之前就知道，不是跑完才发现题库只有 4 道题。</p>
+ */
+async function loadCoverage() {
+  coverageLoading.value = true
+  try {
+    coverage.value = await kbEvalApi.coverage()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '读取覆盖矩阵失败')
+  } finally {
+    coverageLoading.value = false
+  }
+}
+
+/** 类别代码转中文；未知代码原样显示，避免新类别被吞成空白。 */
+function categoryText(category: string) {
+  if (category === 'MEDICAL') return '医学'
+  if (category === 'PRODUCT') return '产品'
+  return category
+}
+
+/** 题型代码：能否在库内找到答案是评测分层的第一维。 */
+function caseTypeText(caseType: string) {
+  if (caseType === 'POSITIVE') return '库内可答'
+  if (caseType === 'NEGATIVE') return '库外（应拒答）'
+  return caseType
+}
+
+/** 受众代码转中文（与 kb_doc.audience 的三个取值一致）。 */
+function audienceText(audience: number) {
+  if (audience === 1) return '用户'
+  if (audience === 2) return '医生'
+  if (audience === 3) return '通用'
+  return String(audience)
+}
+
 onMounted(() => {
   loadRuns()
   loadCaseSets()
+  loadLabelProgress()
+  loadCoverage()
 })
 </script>
 
@@ -284,11 +436,20 @@ onMounted(() => {
           <el-button type="primary" :icon="VideoPlay" :loading="running" @click="startRun">跑一轮评测</el-button>
           <el-button :icon="Refresh" :loading="loading" @click="loadRuns(true)">刷新列表</el-button>
           <el-button :icon="Files" :loading="registering" @click="registerCaseSet">登记题库版本</el-button>
+          <el-button :icon="Grid" :loading="coverageLoading" @click="loadCoverage">覆盖检查</el-button>
           <span v-if="running" class="text-muted run-progress">
             评测进行中… 已等待 {{ elapsedSec }}s（几十秒到数分钟；中途关页面不影响后端跑完）
           </span>
         </div>
-        <span class="toolbar-hint">共 {{ runs.length }} 轮 · 每轮次按时间倒序</span>
+        <span class="toolbar-hint">
+          共 {{ runs.length }} 轮 · 每轮次按时间倒序
+          <template v-if="labelProgress">
+            · 块级标注 <b>{{ labelProgress.labeledCases }}/{{ labelProgress.answerableCases }}</b>
+            <el-tooltip v-if="labelProgress.staleLabels > 0" content="有标注指向的块已被重新切分（chunk id 变了），这些标注不再起作用，需要重新标" placement="top">
+              <el-tag type="warning" size="small" class="stale-tag">{{ labelProgress.staleLabels }} 条失效</el-tag>
+            </el-tooltip>
+          </template>
+        </span>
       </div>
 
       <el-table
@@ -352,6 +513,22 @@ onMounted(() => {
               >
                 <span :class="metricClass('citation', Number(row.retrievalPrecision))">{{ pct(Number(row.retrievalPrecision)) }}</span>
               </el-tooltip>
+            </template>
+          </el-table-column>
+          <el-table-column label="块召回" width="90">
+            <template #default="{ row }">
+              <el-tooltip v-if="row.chunkRecall5 !== null && row.chunkRecall5 !== undefined" content="块级召回（V151）：标注过的题里，必需块落进前 K 的比例。没标注的批次为 —" placement="top">
+                <span :class="metricClass('recall', Number(row.chunkRecall5))">{{ pct(Number(row.chunkRecall5)) }}</span>
+              </el-tooltip>
+              <span v-else class="metric-muted">—</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="nDCG@5" width="90">
+            <template #default="{ row }">
+              <el-tooltip v-if="row.ndcg5 !== null && row.ndcg5 !== undefined" content="块级 nDCG@5：标注块排得越靠前越高" placement="top">
+                <span :class="metricClass('mrr', Number(row.ndcg5))">{{ pct(Number(row.ndcg5)) }}</span>
+              </el-tooltip>
+              <span v-else class="metric-muted">—</span>
             </template>
           </el-table-column>
         </el-table-column>
@@ -436,6 +613,70 @@ onMounted(() => {
       </el-table>
     </el-card>
 
+    <el-card v-if="coverage" v-loading="coverageLoading" class="kt-card coverage-card">
+      <div class="coverage-head">
+        <div>
+          <h3 class="coverage-title">评测集覆盖</h3>
+          <p class="coverage-sub">
+            可答 {{ coverage.answerableCases }} 条 · 负样本 {{ coverage.negativeCases }} 条 ·
+            已标注 {{ coverage.labeledCases }} 条 · 库内 {{ corpusChunks }} 块 ·
+            {{ coverage.categories.length }} 个类别
+          </p>
+        </div>
+        <div class="coverage-actions">
+          <el-tag :type="coverage.ready ? 'success' : 'warning'" size="small">
+            {{ coverage.ready ? '达到可用门槛' : '未达门槛，指标不建议对外引用' }}
+          </el-tag>
+          <el-button :icon="Refresh" size="small" :loading="coverageLoading" @click="loadCoverage">重新检查</el-button>
+        </div>
+      </div>
+      <ul v-if="coverage.gaps.length" class="gap-list">
+        <li v-for="gap in coverage.gaps" :key="gap">{{ gap }}</li>
+      </ul>
+      <div class="coverage-tables">
+        <el-table :data="coverage.categories" size="small" class="cov-table">
+          <el-table-column label="类别" width="80">
+            <template #default="{ row }">{{ categoryText(row.category) }}</template>
+          </el-table-column>
+          <el-table-column prop="total" label="题数" width="64" align="right" />
+          <el-table-column prop="difficult1" label="易" width="52" align="right" />
+          <el-table-column prop="difficult2" label="中" width="52" align="right" />
+          <el-table-column prop="difficult3" label="难" width="52" align="right" />
+          <el-table-column prop="negatives" label="负样本" width="76" align="right" />
+          <el-table-column label="就绪" width="72">
+            <template #default="{ row }">
+              <el-tag :type="row.ready ? 'success' : 'info'" size="small">{{ row.ready ? '是' : '否' }}</el-tag>
+            </template>
+          </el-table-column>
+        </el-table>
+        <div class="cov-side">
+          <div class="cov-block">
+            <div class="cov-block-title">题型（能否在库内找到答案）</div>
+            <div v-for="item in coverage.types" :key="item.caseType" class="cov-row">
+              <span class="cov-key">{{ caseTypeText(item.caseType) }}</span>
+              <span class="cov-val">{{ item.answerable }} / {{ item.total }}</span>
+            </div>
+            <div v-if="!coverage.types.length" class="cov-empty">还没有用例</div>
+          </div>
+          <div class="cov-block">
+            <div class="cov-block-title">难度分布</div>
+            <div v-for="item in coverage.difficulty" :key="item.level" class="cov-row">
+              <span class="cov-key">{{ ['', '易', '中', '难'][item.level] || item.level }}</span>
+              <span class="cov-val">{{ item.count }} 条 · {{ pct(item.ratio) }}</span>
+            </div>
+          </div>
+          <div class="cov-block">
+            <div class="cov-block-title">已发布语料</div>
+            <div v-for="item in coverage.corpus" :key="item.audience + item.category" class="cov-row">
+              <span class="cov-key">{{ audienceText(item.audience) }} · {{ categoryText(item.category) }}</span>
+              <span class="cov-val">{{ item.docs }} 篇 / {{ item.chunks }} 块</span>
+            </div>
+            <div v-if="!coverage.corpus.length" class="cov-empty">还没有已发布文档</div>
+          </div>
+        </div>
+      </div>
+    </el-card>
+
     <el-card v-if="detail" class="kt-card detail-card">
       <div class="detail-head">
         <div>
@@ -465,6 +706,21 @@ onMounted(() => {
           <div class="metric">
             <span class="metric-label">引文召回</span>
             <span class="metric-value" :class="metricClass('recall', Number(detail.run.citationRecall))">{{ pct(Number(detail.run.citationRecall)) }}</span>
+          </div>
+          <div class="metric" :title="'块级口径（V151）：只对有人标注过块的题计分母。文档级 Recall 会掩盖「召回到同一篇的相邻块」，这列才看得见'">
+            <span class="metric-label">块召回</span>
+            <span v-if="detail.run.chunkRecall5 !== null && detail.run.chunkRecall5 !== undefined" class="metric-value" :class="metricClass('recall', Number(detail.run.chunkRecall5))">{{ pct(Number(detail.run.chunkRecall5)) }}</span>
+            <span v-else class="metric-value metric-muted">—</span>
+          </div>
+          <div class="metric" title="块级 nDCG@5：标注块排得越靠前越高；没有标注的批次为 —">
+            <span class="metric-label">nDCG@5</span>
+            <span v-if="detail.run.ndcg5 !== null && detail.run.ndcg5 !== undefined" class="metric-value" :class="metricClass('mrr', Number(detail.run.ndcg5))">{{ pct(Number(detail.run.ndcg5)) }}</span>
+            <span v-else class="metric-value metric-muted">—</span>
+          </div>
+          <div class="metric" title="这一轮有多少题带块级标注；只标注几题时块级指标没有统计意义">
+            <span class="metric-label">标注题数</span>
+            <span v-if="detail.run.labeledCases !== null && detail.run.labeledCases !== undefined" class="metric-value">{{ detail.run.labeledCases }}<span class="metric-unit">/{{ detail.run.caseCount }}</span></span>
+            <span v-else class="metric-value metric-muted">—</span>
           </div>
           <div class="metric">
             <span class="metric-label">CAS（代理）</span>
@@ -513,6 +769,20 @@ onMounted(() => {
         <el-table-column label="返回块数" width="100">
           <template #default="{ row }">{{ row.topIds?.length || 0 }}</template>
         </el-table-column>
+        <el-table-column label="块命中" width="96">
+          <template #default="{ row }">
+            <el-tag v-if="row.chunkHit === 1" type="success" size="small">命中</el-tag>
+            <el-tag v-else-if="row.chunkHit === 0" type="danger" size="small">漏召</el-tag>
+            <span v-else class="metric-muted" title="这道题没有块级标注，块级指标不计入">未标注</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="标注" width="86">
+          <template #default="{ row }">
+            <el-button link type="primary" size="small" @click.stop="openSheet(row.caseCode)">
+              {{ row.chunkLabels ? '改标注' : '去标注' }}
+            </el-button>
+          </template>
+        </el-table-column>
         <el-table-column label="判定" width="110">
           <template #default="{ row }">
             <el-tag v-if="row.verdict === 'SUPPORTED'" type="success" size="small">有据</el-tag>
@@ -534,6 +804,97 @@ onMounted(() => {
         未命中时先看「这份知识库里到底有没有这条」——库里没有的题不该算召回失败，应该在 <code>kb_eval_case</code> 里停用它。
       </p>
     </el-card>
+
+    <!--
+      块级标注工作台。
+      为什么用抽屉而不是新页面：标注时要反复对照「这道题的期望要点 / 白名单 / 召回结果」，
+      离开列表就丢了上下文。抽屉里一次只看一道题，保存即整题替换。
+    -->
+    <el-drawer v-model="sheetOpen" size="760px" :close-on-click-modal="false" destroy-on-close>
+      <template #header>
+        <div class="sheet-head">
+          <span class="sheet-title">块级标注</span>
+          <code v-if="sheet" class="sheet-code">{{ sheet.caseCode }}</code>
+        </div>
+      </template>
+      <div v-loading="sheetLoading" class="sheet-body">
+        <template v-if="sheet">
+          <div class="sheet-question">{{ sheet.question }}</div>
+          <div class="sheet-meta">
+            <span v-if="sheet.audience">受众 {{ sheet.audience }}</span>
+            <span v-if="sheet.requiredDocs?.length">必需文档 {{ sheet.requiredDocs.join('、') }}</span>
+            <span v-if="sheet.acceptableDocs?.length">可接受 {{ sheet.acceptableDocs.join('、') }}</span>
+            <span class="sheet-version">标注版本 v{{ sheet.labelVersion }}</span>
+          </div>
+          <div v-if="sheet.expectedPoints" class="sheet-points">
+            <div class="sheet-points-label">期望要点</div>
+            <div class="sheet-points-text">{{ sheet.expectedPoints }}</div>
+          </div>
+          <el-alert
+            v-if="!sheet.acceptableDocs?.length"
+            type="warning"
+            :closable="false"
+            show-icon
+            title="这道题没有白名单文档，可能是负样本（应拒答）。负样本的块级标注不会计入块级指标。"
+            class="sheet-alert"
+          />
+          <el-alert
+            v-else
+            type="info"
+            :closable="false"
+            show-icon
+            title="给「缺了就算漏召」的块标必需；同主题但可替代的块标可替代。同一块再点一次同一档位即取消标注。"
+            class="sheet-alert"
+          />
+          <div v-if="!sheet.candidates?.length" class="metric-muted">
+            这道题的可接受文档里没有可用块（文档没切片成功？）。
+          </div>
+          <div v-for="candidate in sheet.candidates" :key="candidate.chunkId" class="cand" :class="{ 'cand-retrieved': candidate.retrieved }">
+            <div class="cand-top">
+              <div class="cand-meta">
+                <el-tag size="small" :type="candidate.retrieved ? 'success' : 'info'" effect="plain">
+                  {{ candidate.retrieved ? '本轮召回' : '未召回' }}
+                </el-tag>
+                <span class="cand-doc">{{ candidate.docCode }} · #{{ candidate.chunkIndex }}</span>
+                <span v-if="candidate.headingPath" class="cand-path">{{ candidate.headingPath }}</span>
+              </div>
+              <div class="cand-actions">
+                <el-button
+                  size="small"
+                  :type="sheetDraft[candidate.chunkId]?.grade === 2 ? 'danger' : 'default'"
+                  @click="setGrade(candidate.chunkId, 2)"
+                >必需</el-button>
+                <el-button
+                  size="small"
+                  :type="sheetDraft[candidate.chunkId]?.grade === 1 ? 'warning' : 'default'"
+                  @click="setGrade(candidate.chunkId, 1)"
+                >可替代</el-button>
+                <span class="cand-grade">{{ gradeText(sheetDraft[candidate.chunkId]?.grade ?? candidate.grade) }}</span>
+              </div>
+            </div>
+            <div class="cand-preview">{{ candidate.preview }}</div>
+            <el-input
+              v-if="sheetDraft[candidate.chunkId]"
+              :model-value="sheetDraft[candidate.chunkId].note"
+              size="small"
+              maxlength="120"
+              placeholder="备注（可选）：为什么这块是必需的"
+              class="cand-note"
+              @update:model-value="(value: string) => setNote(candidate.chunkId, value)"
+            />
+          </div>
+        </template>
+      </div>
+      <template #footer>
+        <div class="sheet-footer">
+          <span class="metric-muted">已选 {{ Object.keys(sheetDraft).length }} 块</span>
+          <div>
+            <el-button @click="sheetOpen = false">取消</el-button>
+            <el-button type="primary" :loading="savingLabels" @click="saveSheet">保存标注</el-button>
+          </div>
+        </div>
+      </template>
+    </el-drawer>
   </div>
 </template>
 
@@ -659,4 +1020,149 @@ onMounted(() => {
   background: #f4f5f7;
   border-radius: 3px;
 }
+/* 「标注题数 12/43」里的分母：小一号，避免和分子抢读 */
+.metric-unit {
+  font-size: 11px;
+  color: #8a9099;
+  margin-left: 1px;
+}
+.stale-tag {
+  margin-left: 6px;
+}
+.sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sheet-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+.sheet-code {
+  padding: 1px 6px;
+  font-size: 12px;
+  color: #4b5563;
+  background: #f4f5f7;
+  border-radius: 4px;
+}
+.sheet-body {
+  padding: 0 4px 8px;
+}
+.sheet-question {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #1f2329;
+}
+.sheet-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: #6b7280;
+}
+.sheet-version {
+  color: #8a9099;
+}
+.sheet-points {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border-radius: 6px;
+}
+.sheet-points-label {
+  font-size: 12px;
+  color: #8a9099;
+}
+.sheet-points-text {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #374151;
+}
+.sheet-alert {
+  margin-top: 12px;
+}
+.cand {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+}
+/* 本轮召回过的块给一点底色：标注时最先要判断的就是「召回来的这块到底对不对」 */
+.cand-retrieved {
+  border-color: #cfe3d4;
+  background: #f7fbf8;
+}
+.cand-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cand-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  color: #6b7280;
+}
+.cand-doc {
+  font-weight: 600;
+  color: #374151;
+}
+.cand-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cand-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.cand-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+.cand-grade {
+  min-width: 42px;
+  font-size: 12px;
+  color: #8a9099;
+  text-align: right;
+}
+.cand-preview {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #4b5563;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cand-note {
+  margin-top: 8px;
+}
+.sheet-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* 覆盖矩阵：回答「题库够不够」，与「这一轮跑得多好」分开放，避免看起来像一组指标。 */
+.coverage-card { margin-bottom: 16px; }
+.coverage-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.coverage-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--el-text-color-primary); }
+.coverage-sub { margin: 4px 0 0; font-size: 12px; color: var(--el-text-color-secondary); }
+.coverage-actions { display: flex; align-items: center; gap: 8px; }
+.gap-list { margin: 10px 0 0; padding-left: 18px; font-size: 12px; line-height: 1.9; color: var(--el-color-warning); }
+.coverage-tables { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; margin-top: 12px; }
+.cov-side { display: flex; flex-direction: column; gap: 10px; }
+.cov-block { border: 1px solid var(--el-border-color-lighter); border-radius: 8px; padding: 10px 12px; }
+.cov-block-title { margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--el-text-color-regular); }
+.cov-row { display: flex; justify-content: space-between; font-size: 12px; line-height: 1.9; color: var(--el-text-color-secondary); }
+.cov-key { color: var(--el-text-color-regular); }
+.cov-empty { font-size: 12px; color: var(--el-text-color-placeholder); }
 </style>

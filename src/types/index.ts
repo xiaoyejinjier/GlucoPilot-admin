@@ -1297,6 +1297,21 @@ export interface KbEvalRunRow {
    * <p>两种模式的口径不能混着看：回答模式才有「越界应答率 / 过度拒答率」，检索模式恒为 null。</p>
    */
   answerMode: number | null
+  /**
+   * 块级指标（V151）：只对"可答 + 有人标注过块"的题计分母。
+   *
+   * <p>文档级 Recall 会掩盖"召回到同一篇的相邻块"这种错位，块级指标才看得见。
+   * 没有标注的批次这几列是 null，不能当成 0 分。</p>
+   */
+  chunkRecall5: number | null
+  /** 块级 nDCG@5：衡量标注块排得够不够靠前，0~1。 */
+  ndcg5: number | null
+  /** 块级精确率：返回的块里有多大比例是"标注过或属于可接受文档"。 */
+  chunkPrecision: number | null
+  /** 这一轮有多少题带块级标注（分母）。 */
+  labeledCases: number | null
+  /** 这一轮用到的最大块级标注版本；改过标注这个数就会变。 */
+  chunkLabelVersion: number | null
   status: string
   startedAt: string | null
   finishedAt: string | null
@@ -1317,6 +1332,51 @@ export interface KbEvalCaseResult {
   judgeReason: string | null
   /** 回答模式下模型据此题的作答原文；检索模式为 null。 */
   answer: string | null
+  /** 块级命中（V151）：1 命中必答块、0 未命中、null 没标注。 */
+  chunkHit: number | null
+  /** 这一轮返回的块里有多少落在标注集/可接受文档内。 */
+  chunkPrecision: number | null
+  /** 这道题的块级 nDCG@5。 */
+  ndcg5: number | null
+  /** 这道题有几条块级标注；null = 没标注。 */
+  chunkLabels: number | null
+}
+
+/** 块级标注工作台里的一条候选块（V151）。 */
+export interface KbEvalChunkCandidate {
+  /** chunkId 在 JSON 里是字符串（后端 Long 按字符串序列化，避免前端精度丢失）。 */
+  chunkId: string
+  docId: string
+  docCode: string
+  chunkIndex: number
+  headingPath: string
+  preview: string
+  /** 2=必需 / 1=可替代 / null=未标注。 */
+  grade: number | null
+  note: string | null
+  /** 这一轮检索有没有召回它。 */
+  retrieved: boolean
+}
+
+/** 块级标注工作台的整页数据。 */
+export interface KbEvalChunkSheet {
+  caseCode: string
+  question: string
+  audience: string
+  expectedPoints: string
+  requiredDocs: string[]
+  acceptableDocs: string[]
+  candidates: KbEvalChunkCandidate[]
+  topIds: string[]
+  labelVersion: number
+}
+
+/** 块级标注进度。 */
+export interface KbEvalLabelProgress {
+  answerableCases: number
+  labeledCases: number
+  labels: number
+  staleLabels: number
 }
 
 export interface KbEvalRunDetail {
@@ -1338,6 +1398,61 @@ export interface KbEvalCaseSetRow {
   /** 登记时的变更说明；后端兜底为「未填写变更说明」。 */
   note: string | null
   createdAt: string
+}
+
+/**
+ * 单个类别的评测集覆盖（V153）。
+ *
+ * <p>指标好看不等于评测集够用：只有简单题、没有负样本的集子会把任何系统都测成满分，
+ * 所以覆盖矩阵把「够不够」做成门槛，未达标时 ready 为 false 并给出人话缺口。</p>
+ */
+export interface KbEvalCategoryCoverage {
+  category: string
+  total: number
+  difficult1: number
+  difficult2: number
+  difficult3: number
+  negatives: number
+  /** 该类别是否满足全部门槛。 */
+  ready: boolean
+  /** 未达标的门槛说明（达标时为空数组）。 */
+  gaps: string[]
+}
+
+/** 题型覆盖：考的是「答案能否在库里找到」，与类别正交。 */
+export interface KbEvalTypeCoverage {
+  caseType: string
+  answerable: number
+  total: number
+}
+
+/** 难度分布：难题占比过低说明题库偏简单。 */
+export interface KbEvalDifficultyCoverage {
+  level: number
+  count: number
+  ratio: number
+}
+
+/** 语料规模：按受众与类别统计已发布文档与块数。 */
+export interface KbEvalCorpusCoverage {
+  audience: number
+  category: string
+  docs: number
+  chunks: number
+}
+
+/** 评测集覆盖矩阵（V153）。 */
+export interface KbEvalCoverage {
+  categories: KbEvalCategoryCoverage[]
+  types: KbEvalTypeCoverage[]
+  difficulty: KbEvalDifficultyCoverage[]
+  corpus: KbEvalCorpusCoverage[]
+  answerableCases: number
+  negativeCases: number
+  labeledCases: number
+  /** 全部门槛是否达标：不达标时跑出来的指标不建议对外引用。 */
+  ready: boolean
+  gaps: string[]
 }
 
 /** 块级编辑的一条操作。 */

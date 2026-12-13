@@ -7,6 +7,7 @@ import type {
   AiChatContextView, AiAuditToolCallRow,
   KbAudience, KbDocRow, KbRetrieveResultView, KbDocPage, KbDocDetail, KbDocVersionRow, KbParsePreview, KbChunkPreview, KbEditResult, KbUploadCredential, KbBlockOp,
   KbReviewQueue, KbIndexTaskRow, KbEvalRunRow, KbEvalRunDetail, KbEvalCaseSetRow,
+  KbEvalChunkSheet, KbEvalLabelProgress, KbEvalCoverage,
   AiAuditMemoryRow, AiAuditSummaryRow, AiAuditOcrTaskRow, AiKbQueryRow,
 ModerationHitAuditRow, LocalizationAuditRow,
   AccountStatus, AppUser, Banner, DashboardStats, DeviceCloudAuthStatus, DeviceItem, DevicePageResult, DeviceSyncLogItem,
@@ -1552,6 +1553,40 @@ export const kbEvalApi = {
   async registerCaseSet(note: string) {
     requireRemote()
     return post<KbEvalCaseSetRow>('/admin/v1/ai/kb/eval/case-sets', { note })
+  },
+  /**
+   * 打开某道题的块级标注工作台（V151）。
+   *
+   * <p>候选块 = 这道题的全部可接受文档里的块 + 这一轮实际召回的块。只给"标注过的"
+   * 不够用：标注时最需要判断的是"该召回的块是不是压根没被召回"。</p>
+   */
+  async caseChunks(caseCode: string) {
+    requireRemote()
+    return get<KbEvalChunkSheet>(`/admin/v1/ai/kb/eval/cases/${encodeURIComponent(caseCode)}/chunks`)
+  },
+  /**
+   * 保存一道题的块级标注（整题替换，后端会把该题的标注版本 +1）。
+   *
+   * <p>grade：2=必需（缺它就算漏召）、1=可替代（有更好，没有不算错）。传空数组 = 清空标注。</p>
+   */
+  async saveCaseChunks(caseCode: string, labels: Array<{ chunkId: string; grade: number; note?: string | null }>) {
+    requireRemote()
+    return post<number>(`/admin/v1/ai/kb/eval/cases/${encodeURIComponent(caseCode)}/chunks`, { labels })
+  },
+  /** 块级标注进度：可答题总数 / 已标注题数 / 标注条数 / 失效标注（块已被重切）条数。 */
+  async labelProgress() {
+    requireRemote()
+    return get<KbEvalLabelProgress>('/admin/v1/ai/kb/eval/label-progress')
+  },
+  /**
+   * 评测集覆盖矩阵（V153）：类别 × 难度、题型 × 可否作答、语料规模与未达标缺口。
+   *
+   * <p>它回答的是「这份题库值不值得信」，不是「这一轮跑得多好」——指标再高，
+   * 题库不够（题目太少、没有难题、没有负样本）也只是把系统测成了满分。</p>
+   */
+  async coverage() {
+    requireRemote()
+    return get<KbEvalCoverage>('/admin/v1/ai/kb/eval/coverage')
   }
 }
 
