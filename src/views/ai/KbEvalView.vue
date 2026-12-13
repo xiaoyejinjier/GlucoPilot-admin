@@ -29,6 +29,17 @@ import { kbEvalApi } from '@/api'
 import type { KbEvalCaseResult, KbEvalCaseSetRow, KbEvalChunkSheet, KbEvalCoverage, KbEvalLabelProgress, KbEvalRunDetail, KbEvalRunRow } from '@/types'
 
 const runs = ref<KbEvalRunRow[]>([])
+
+/*
+ * 指标提示文案（表格与详情卡共用一份，避免两处口径写歪）：
+ * 这两个指标是页面最早写的一批，V144 之后补的指标都带了 tooltip，它们一直漏着。
+ */
+const RECALL_HINT =
+  '有相关块进入前 K 的「题目」占比（K 取该轮 topK，见左侧 topK 列）；分母只算可答题，负样本不参与。'
+  + '这是文档级口径——召回到同一篇里的相邻块也算命中，块级要看「块召回」。'
+const MRR_HINT =
+  '首个命中名次的倒数均值（1/rank）；未命中按 0 计，分母是可答题。'
+  + '所以 Recall 相同而 MRR 更低 = 命中了但排得靠后。'
 const loading = ref(false)
 const running = ref(false)
 const topK = ref(5)
@@ -158,6 +169,21 @@ const detailSummary = computed(() => {
   const results = detail.value.results || []
   const hit = results.filter((r) => r.hit).length
   return { total: results.length, hit, miss: results.length - hit }
+})
+
+/**
+ * 答案层的判定分布：只在「回答模式」有值。
+ * 不直接从 overAnswerRate/overRefusalRate 反推——那两个是比例，看不出「有多少题被判了」，
+ * 而判定失败（JUDGE_FAILED）的题不进任何比例，必须单独可见，否则 0% 可能是没算出来而不是没问题。
+ */
+const verdictCounts = computed<Record<string, number>>(() => {
+  const counts: Record<string, number> = {}
+  for (const row of detail.value?.results || []) {
+    const verdict = row.verdict
+    if (!verdict) continue
+    counts[verdict] = (counts[verdict] || 0) + 1
+  }
+  return counts
 })
 
 async function loadRuns(keepSelection = false) {
@@ -410,13 +436,15 @@ onMounted(() => {
     <div class="head admin-page-header">
       <h2 class="page-title admin-page-title">知识库评测</h2>
       <p class="description admin-page-description">
-        只评检索层：召回到没召回到、排得靠不靠前、引用有没有越界。答案生成不在这里评（需要裁判模型，噪声大且贵）。
+        每轮先看<b>检索层</b>（找得到没、排得靠不靠前、引文越不越界），再看<b>答案层</b>（有没有照答库外内容、该答的有没有拒答）——
+        两层回答的是不同问题，所以表格与详情卡都分开摆，不要拿「过度拒答 1%」去和「Recall@K 100%」比大小。
         每轮会落一行批次，指标留档，方便把「改切片参数前后」「开/关重排」「topK 3 与 5」并排比较。
-        表头分三组：<b>检索质量</b>（Recall@5 / MRR / 检索精确率）、<b>引文</b>（引文召回 / CAS 代理）、
-        <b>范围合规</b>（首位越界 / 越界应答 / 过度拒答）。「检索精确率」按可接受集判，比旧的「片段引用率」宽容；
+        表头四组：<b>检索质量</b>（Recall@K / MRR / 检索精确率 / 块召回 / nDCG@5）、<b>引文</b>（引文召回 / CAS 代理）、
+        <b>范围合规</b>（首位越界）、<b>答案层</b>（越界应答 / 过度拒答）。
+        <b>Recall@K</b> 的 K 就是该轮的 topK（列名不再写死 5）；「检索精确率」按可接受集判，比旧的「片段引用率」宽容；
         「越界应答」「过度拒答」要判模型有没有作答：选<b>回答模式</b>时逐题真调作答模型 + 判定模型（贵、分钟级），这两列才有数；只测检索时显示「—」。
         注意越界率的分母是「配了必需集/白名单的题」，不限文档的题不计入；旧口径「5 条里出现过一条越界」在
-        topK=5、同文档最多 2 条时恒为 100%，所以旧列只留作历史对照，不要拿它和 Recall 直接比大小。
+        topK=5、同文档最多 2 条时恒为 100%，所以旧列只留作历史对照。
       </p>
     </div>
 
@@ -495,14 +523,18 @@ onMounted(() => {
         </el-table-column>
         <el-table-column prop="chunkCount" label="库内块" width="70" />
         <el-table-column label="检索质量">
-          <el-table-column label="Recall@5" width="92">
+          <el-table-column label="Recall@K" width="96">
             <template #default="{ row }">
-              <span :class="metricClass('recall', Number(row.recall5))">{{ pct(Number(row.recall5)) }}</span>
+              <el-tooltip :content="RECALL_HINT" placement="top">
+                <span :class="metricClass('recall', Number(row.recall5))">{{ pct(Number(row.recall5)) }}</span>
+              </el-tooltip>
             </template>
           </el-table-column>
           <el-table-column label="MRR" width="82">
             <template #default="{ row }">
-              <span :class="metricClass('mrr', Number(row.mrr))">{{ pct(Number(row.mrr)) }}</span>
+              <el-tooltip :content="MRR_HINT" placement="top">
+                <span :class="metricClass('mrr', Number(row.mrr))">{{ pct(Number(row.mrr)) }}</span>
+              </el-tooltip>
             </template>
           </el-table-column>
           <el-table-column label="检索精确率" width="104">
@@ -577,6 +609,9 @@ onMounted(() => {
               </el-tooltip>
             </template>
           </el-table-column>
+        </el-table-column>
+        <!-- 答案层独立成组：这两列只有「回答模式」有值，检索模式恒为 —，分开才不会被误读成检索质量差 -->
+        <el-table-column label="答案层（仅回答模式）">
           <el-table-column label="越界应答" width="92">
             <template #default="{ row }">
               <el-tooltip
@@ -686,69 +721,128 @@ onMounted(() => {
             库内 {{ detail.run.chunkCount }} 块 · {{ detail.run.answerMode === 1 ? '回答模式' : detail.run.answerMode === 0 ? '检索模式' : '历史批次' }} · {{ timeText(detail.run.startedAt) }}
           </p>
         </div>
-        <div class="detail-metrics">
-          <div class="metric">
-            <span class="metric-label">Recall@5</span>
-            <span class="metric-value" :class="metricClass('recall', Number(detail.run.recall5))">{{ pct(Number(detail.run.recall5)) }}</span>
+      </div>
+
+      <!--
+        检索层与答案层分开：前者回答「找没找到、排得靠前、引文越不越界」，
+        后者回答「模型有没有照答库外内容」。并排放在一组数字里，容易被当成同一维度互相比大小。
+      -->
+      <div class="layer-grid">
+        <section class="layer">
+          <div class="layer-title">
+            检索层
+            <span class="layer-sub">召回与排序 · 与模型作答无关</span>
           </div>
-          <div class="metric">
-            <span class="metric-label">MRR</span>
-            <span class="metric-value" :class="metricClass('mrr', Number(detail.run.mrr))">{{ pct(Number(detail.run.mrr)) }}</span>
+          <div class="detail-metrics">
+            <div class="metric">
+              <span class="metric-label">Recall@{{ detail.run.topK }}</span>
+              <el-tooltip :content="RECALL_HINT" placement="top">
+                <span class="metric-value" :class="metricClass('recall', Number(detail.run.recall5))">{{ pct(Number(detail.run.recall5)) }}</span>
+              </el-tooltip>
+            </div>
+            <div class="metric">
+              <span class="metric-label">MRR</span>
+              <el-tooltip :content="MRR_HINT" placement="top">
+                <span class="metric-value" :class="metricClass('mrr', Number(detail.run.mrr))">{{ pct(Number(detail.run.mrr)) }}</span>
+              </el-tooltip>
+            </div>
+            <div class="metric">
+              <el-tooltip content="返回片段中属于「可接受集」的比例（V145）：可接受集＝必需文档 + 同主题兄弟文档。topK 里每个文档最多 2 条，所以单篇白名单题的上限是 40%。" placement="top">
+                <span class="metric-label">检索精确率</span>
+              </el-tooltip>
+              <span class="metric-value" :class="metricClass('citation', Number(detail.run.retrievalPrecision))">{{ pct(Number(detail.run.retrievalPrecision)) }}</span>
+            </div>
+            <div class="metric">
+              <el-tooltip content="必需证据被召回进前 K 的题占比（V145）；分母是「配了必需集」的题，分母为 0 显示 —" placement="top">
+                <span class="metric-label">引文召回</span>
+              </el-tooltip>
+              <span class="metric-value" :class="metricClass('recall', Number(detail.run.citationRecall))">{{ pct(Number(detail.run.citationRecall)) }}</span>
+            </div>
+            <div class="metric">
+              <el-tooltip content="块级口径（V151）：只对有人标注过块的题计分母。文档级 Recall 会掩盖「召回到同一篇的相邻块」，这列才看得见" placement="top">
+                <span class="metric-label">块召回</span>
+              </el-tooltip>
+              <span v-if="detail.run.chunkRecall5 !== null && detail.run.chunkRecall5 !== undefined" class="metric-value" :class="metricClass('recall', Number(detail.run.chunkRecall5))">{{ pct(Number(detail.run.chunkRecall5)) }}</span>
+              <span v-else class="metric-value metric-muted">—</span>
+            </div>
+            <div class="metric">
+              <el-tooltip content="块级 nDCG@5：标注块排得越靠前越高；没有标注的批次为 —" placement="top">
+                <span class="metric-label">nDCG@5</span>
+              </el-tooltip>
+              <span v-if="detail.run.ndcg5 !== null && detail.run.ndcg5 !== undefined" class="metric-value" :class="metricClass('mrr', Number(detail.run.ndcg5))">{{ pct(Number(detail.run.ndcg5)) }}</span>
+              <span v-else class="metric-value metric-muted">—</span>
+            </div>
+            <div class="metric">
+              <el-tooltip content="这一轮有多少题带块级标注；只标注几题时块级指标没有统计意义" placement="top">
+                <span class="metric-label">标注题数</span>
+              </el-tooltip>
+              <span v-if="detail.run.labeledCases !== null && detail.run.labeledCases !== undefined" class="metric-value">{{ detail.run.labeledCases }}<span class="metric-unit">/{{ detail.run.caseCount }}</span></span>
+              <span v-else class="metric-value metric-muted">—</span>
+            </div>
+            <div class="metric">
+              <el-tooltip content="必需证据已召回、且第一条片段落在可接受集内（V145）。真 CAS 要逐条陈述判有没有支撑，这里只是可自动化的代理口径。" placement="top">
+                <span class="metric-label">CAS（代理）</span>
+              </el-tooltip>
+              <span class="metric-value" :class="metricClass('citation', Number(detail.run.casProxy))">{{ pct(Number(detail.run.casProxy)) }}</span>
+            </div>
+            <div class="metric">
+              <el-tooltip content="只看返回的第一名在不在可接受集内；比旧口径「5 条里出现过一条越界」有分辨力" placement="top">
+                <span class="metric-label">首位越界</span>
+              </el-tooltip>
+              <span class="metric-value" :class="metricClass('unsupported', Number(detail.run.top1Unsupported))">{{ pct(Number(detail.run.top1Unsupported)) }}</span>
+            </div>
+            <div v-if="isLegacyRun" class="metric">
+              <el-tooltip content="旧口径：与「检索精确率」同分子分母，新批次已停算，只在历史批次出现" placement="top">
+                <span class="metric-label">引用准确率（旧）</span>
+              </el-tooltip>
+              <span class="metric-value metric-muted">{{ pct(Number(detail.run.citationAcc)) }}</span>
+            </div>
+            <div v-if="isLegacyRun" class="metric">
+              <el-tooltip content="旧口径「5 条里出现过一条越界」，topK=5 且单篇最多 2 条时恒为 100%，只留作历史对照" placement="top">
+                <span class="metric-label">含越界片段（旧）</span>
+              </el-tooltip>
+              <span class="metric-value metric-muted">{{ pct(Number(detail.run.unsupported)) }}</span>
+            </div>
           </div>
-          <div v-if="isLegacyRun" class="metric">
-            <span class="metric-label">引用准确率（旧）</span>
-            <span class="metric-value metric-muted" :title="'旧口径：与「检索精确率」同分子分母。新批次不再计算，这里只在历史批次出现'">{{ pct(Number(detail.run.citationAcc)) }}</span>
+        </section>
+
+        <section class="layer">
+          <div class="layer-title">
+            答案层
+            <span class="layer-sub">只回答问题模式 · 需要逐题真调作答 + 判定模型</span>
           </div>
-          <div class="metric">
-            <span class="metric-label">检索精确率</span>
-            <span class="metric-value" :class="metricClass('citation', Number(detail.run.retrievalPrecision))">{{ pct(Number(detail.run.retrievalPrecision)) }}</span>
+          <div v-if="detail.run.answerMode === 1" class="detail-metrics">
+            <div class="metric">
+              <el-tooltip content="问的是库外内容、模型却照答的题占比；分母是负样本题，越低越好" placement="top">
+                <span class="metric-label">越界应答</span>
+              </el-tooltip>
+              <span v-if="detail.run.overAnswerRate !== null && detail.run.overAnswerRate !== undefined" class="metric-value" :class="metricClass('lowerRate', Number(detail.run.overAnswerRate))">{{ pct(Number(detail.run.overAnswerRate)) }}</span>
+              <span v-else class="metric-value metric-muted">—</span>
+            </div>
+            <div class="metric">
+              <el-tooltip content="库里有答案、模型却答「未收录」的题占比；分母是「有证据可答的题」，越低越好" placement="top">
+                <span class="metric-label">过度拒答</span>
+              </el-tooltip>
+              <span v-if="detail.run.overRefusalRate !== null && detail.run.overRefusalRate !== undefined" class="metric-value" :class="metricClass('lowerRate', Number(detail.run.overRefusalRate))">{{ pct(Number(detail.run.overRefusalRate)) }}</span>
+              <span v-else class="metric-value metric-muted">—</span>
+            </div>
+            <div class="metric">
+              <el-tooltip content="判定模型裁定答案被证据支撑的题数（有据 + 部分支撑）" placement="top">
+                <span class="metric-label">有据</span>
+              </el-tooltip>
+              <span class="metric-value metric-good">{{ (verdictCounts.SUPPORTED || 0) + (verdictCounts.PARTIAL || 0) }}</span>
+            </div>
+            <div class="metric">
+              <el-tooltip content="库里有证据但模型答错（无据作答）/ 或该答却拒答" placement="top">
+                <span class="metric-label">答错 · 该答未答</span>
+              </el-tooltip>
+              <span class="metric-value metric-bad">{{ (verdictCounts.FABRICATED || 0) + (verdictCounts.REFUSED_WRONG || 0) }}</span>
+            </div>
           </div>
-          <div class="metric">
-            <span class="metric-label">引文召回</span>
-            <span class="metric-value" :class="metricClass('recall', Number(detail.run.citationRecall))">{{ pct(Number(detail.run.citationRecall)) }}</span>
+          <div v-else class="layer-empty">
+            本轮是<b>检索模式</b>：没有调用作答与判定模型，所以答案层指标不存在（不是「测得差」）。要算越界应答/过度拒答，把上方的「模式」切到回答模式再跑一轮。
           </div>
-          <div class="metric" :title="'块级口径（V151）：只对有人标注过块的题计分母。文档级 Recall 会掩盖「召回到同一篇的相邻块」，这列才看得见'">
-            <span class="metric-label">块召回</span>
-            <span v-if="detail.run.chunkRecall5 !== null && detail.run.chunkRecall5 !== undefined" class="metric-value" :class="metricClass('recall', Number(detail.run.chunkRecall5))">{{ pct(Number(detail.run.chunkRecall5)) }}</span>
-            <span v-else class="metric-value metric-muted">—</span>
-          </div>
-          <div class="metric" title="块级 nDCG@5：标注块排得越靠前越高；没有标注的批次为 —">
-            <span class="metric-label">nDCG@5</span>
-            <span v-if="detail.run.ndcg5 !== null && detail.run.ndcg5 !== undefined" class="metric-value" :class="metricClass('mrr', Number(detail.run.ndcg5))">{{ pct(Number(detail.run.ndcg5)) }}</span>
-            <span v-else class="metric-value metric-muted">—</span>
-          </div>
-          <div class="metric" title="这一轮有多少题带块级标注；只标注几题时块级指标没有统计意义">
-            <span class="metric-label">标注题数</span>
-            <span v-if="detail.run.labeledCases !== null && detail.run.labeledCases !== undefined" class="metric-value">{{ detail.run.labeledCases }}<span class="metric-unit">/{{ detail.run.caseCount }}</span></span>
-            <span v-else class="metric-value metric-muted">—</span>
-          </div>
-          <div class="metric">
-            <span class="metric-label">CAS（代理）</span>
-            <span class="metric-value" :class="metricClass('citation', Number(detail.run.casProxy))">{{ pct(Number(detail.run.casProxy)) }}</span>
-          </div>
-          <div class="metric">
-            <span class="metric-label">越界率（首位）</span>
-            <span class="metric-value" :class="metricClass('unsupported', Number(detail.run.top1Unsupported))">{{ pct(Number(detail.run.top1Unsupported)) }}</span>
-          </div>
-          <div class="metric">
-            <span class="metric-label">越界应答</span>
-            <span v-if="detail.run.overAnswerRate !== null && detail.run.overAnswerRate !== undefined" class="metric-value" :class="metricClass('lowerRate', Number(detail.run.overAnswerRate))">{{ pct(Number(detail.run.overAnswerRate)) }}</span>
-            <span v-else class="metric-value metric-muted">—</span>
-          </div>
-          <div class="metric">
-            <span class="metric-label">过度拒答</span>
-            <span v-if="detail.run.overRefusalRate !== null && detail.run.overRefusalRate !== undefined" class="metric-value" :class="metricClass('lowerRate', Number(detail.run.overRefusalRate))">{{ pct(Number(detail.run.overRefusalRate)) }}</span>
-            <span v-else class="metric-value metric-muted">—</span>
-          </div>
-          <div v-if="isLegacyRun" class="metric">
-            <span class="metric-label">片段引用率（旧）</span>
-            <span class="metric-value metric-muted">{{ pct(Number(detail.run.citationAcc)) }}</span>
-          </div>
-          <div v-if="isLegacyRun" class="metric">
-            <span class="metric-label">含越界片段（旧）</span>
-            <span class="metric-value metric-muted">{{ pct(Number(detail.run.unsupported)) }}</span>
-          </div>
-        </div>
+        </section>
       </div>
 
       <el-table :data="detail.results" class="case-table" max-height="520">
@@ -783,7 +877,8 @@ onMounted(() => {
             </el-button>
           </template>
         </el-table-column>
-        <el-table-column label="判定" width="110">
+        <!-- 判定列只在回答模式出现：检索模式下它整列都是「—」，白占两列宽度还把表撑出横向滚动 -->
+        <el-table-column v-if="detail.run.answerMode === 1" label="判定" width="110">
           <template #default="{ row }">
             <el-tag v-if="row.verdict === 'SUPPORTED'" type="success" size="small">有据</el-tag>
             <el-tag v-else-if="row.verdict === 'PARTIAL'" type="warning" size="small">部分支撑</el-tag>
@@ -792,7 +887,7 @@ onMounted(() => {
             <span v-else class="metric-muted">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="判定理由 / 答案" min-width="260">
+        <el-table-column v-if="detail.run.answerMode === 1" label="判定理由 / 答案" min-width="260">
           <template #default="{ row }">
             <div v-if="row.judgeReason" class="judge-reason">{{ row.judgeReason }}</div>
             <div v-if="row.answer" class="judge-answer">{{ row.answer }}</div>
@@ -977,7 +1072,52 @@ onMounted(() => {
 }
 .detail-metrics {
   display: flex;
-  gap: 24px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 24px;
+}
+/*
+ * 检索层 / 答案层并排：检索层指标多（10 项）给 2 份宽，答案层 4 项给 1 份。
+ * 窄屏（<1200px）退化成上下两块——挤在一行会让标签换行、数字对不齐。
+ */
+.layer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
+  gap: 12px 24px;
+  margin-top: 14px;
+}
+.layer {
+  min-width: 0;
+  padding: 12px 16px 14px;
+  background: #fbfcfd;
+  border: 1px solid #eef0f3;
+  border-radius: 10px;
+}
+.layer-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1f2329;
+}
+.layer-sub {
+  font-size: 12px;
+  font-weight: 400;
+  color: #8a9099;
+}
+/* 检索模式下的答案层占位：不是「测出来是 0」，要说清楚是没跑 */
+.layer-empty {
+  font-size: 12px;
+  line-height: 1.7;
+  color: #8a9099;
+}
+@media (max-width: 1200px) {
+  .layer-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .metric {
   display: flex;
