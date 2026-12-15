@@ -35,7 +35,7 @@
         <div class="empty-hint">
           <el-icon :size="44" color="var(--kt-line)"><Files /></el-icon>
           <p class="text-muted">请在左侧选择一名用户查看其健康档案</p>
-          <el-alert type="info" :closable="false" title="本页面仅管理员可访问；档案查阅行为将记录操作日志" />
+          <el-alert class="hint-alert" type="info" :closable="false" title="本页面仅管理员可访问；档案查阅行为将记录操作日志" />
         </div>
       </template>
 
@@ -277,6 +277,10 @@ const trendOption = computed<EChartsOption>(() => {
 .right { flex: 1; min-width: 0; overflow: auto; }
 .empty-hint { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
 .empty-hint p { margin: 0; }
+/* 空态提示条：文案居中，与上方居中的空态说明保持同一视觉基线 */
+.hint-alert { max-width: 520px; margin: 0 auto; }
+.hint-alert :deep(.el-alert__content) { width: 100%; }
+.hint-alert :deep(.el-alert__title) { width: 100%; text-align: center; white-space: normal; }
 .head-card { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .user-main { display: flex; align-items: center; gap: 14px; }
 .avatar.big { font-size: 20px; }
